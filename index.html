@@ -814,8 +814,11 @@
 
                             const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? b.kolomL ?? '';
                             const sioText = String(rawSio ?? '').replace(/\u00A0/g, ' ').trim();
+                            const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? b.kolomL ?? b.sioNormalized ?? '';
+                            const sioText = String(rawSio ?? '').replace(/\u00A0/g, ' ').trim();
                             const sioLower = sioText.toLowerCase().replace(/\s+/g, ' ');
                             const isExplicitNotAda =
+                                !sioText ||
                                 sioLower === 'tidak ada' ||
                                 sioLower.startsWith('tidak ada') ||
                                 sioLower === 'tidak' ||
@@ -824,21 +827,18 @@
                                 sioLower === '0' ||
                                 sioLower === '-' ||
                                 sioLower === 'belum';
-                            const hasExplicitSio = b.hasSioSatpam !== undefined || sioText !== '';
                             const active = isExplicitNotAda
                                 ? false
                                 : (sioText !== ''
                                     ? isAdaSioValue(sioText)
                                     : Boolean(b.hasSioSatpam));
 
-                            if (hasExplicitSio) {
-                                hasSheetSioColumn = true;
-                                sheetSioRegistry[branchName] = {
-                                    hasSio: active,
-                                    noSio: active ? String(b.sioNo || 'SIO-SATPAM').trim() : '',
-                                    validUntil: sioText || (active ? 'Ada' : 'Tidak ada')
-                                };
-                            }
+                            hasSheetSioColumn = true;
+                            sheetSioRegistry[branchName] = {
+                                hasSio: active,
+                                noSio: active ? String(b.sioNo || 'SIO-SATPAM').trim() : '',
+                                validUntil: sioText || (active ? 'Ada' : 'Tidak ada')
+                            };
 
                             return {
                                 rank: Number(b.rank) || idx + 1,
