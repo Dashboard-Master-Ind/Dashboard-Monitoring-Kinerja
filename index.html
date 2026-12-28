@@ -538,6 +538,10 @@
         const SESSION_STORAGE_KEY = 'pkss_dashboard_session_v1';
         const SHEET_URL_STORAGE_KEY = 'pkss_dashboard_sheet_url_v1';
         const DEFAULT_SHEET_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbz21givnMNhlzr7x03gplG0zN0RZfZ7Y-N88hWITJPu2cahYSeCn7QBbIVLosfH6qFS/exec';
+        const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 menit
+
+        let idleLogoutTimer = null;
+        let idleListenersAttached = false;
 
         const defaultMasterAdmin = {
             username: 'admin', password: 'pkss2026', fullName: 'Master Admin',
@@ -671,7 +675,8 @@
                 }
                 errorBox.classList.add('hidden');
                 currentUser = found;
-                localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ username: found.username }));
+                persistSessionActivity(found.username);
+                startIdleLogoutWatcher();
                 enterDashboard();
                 showToast(`Selamat datang, ${found.fullName}`);
             } finally {
@@ -682,12 +687,75 @@
             }
         }
 
-        function handleLogout() {
+        function handleLogout(reason = 'manual') {
+            stopIdleLogoutWatcher();
             currentUser = null;
             localStorage.removeItem(SESSION_STORAGE_KEY);
             document.getElementById('dashboardApp').classList.add('hidden');
             document.getElementById('loginScreen').classList.remove('hidden');
             document.getElementById('loginPassword').value = '';
+            if (reason === 'idle') {
+                const errorBox = document.getElementById('loginError');
+                const errorText = document.getElementById('loginErrorText');
+                if (errorBox && errorText) {
+                    errorText.textContent = 'Sesi berakhir otomatis karena tidak ada aktivitas selama 10 menit.';
+                    errorBox.classList.remove('hidden');
+                }
+                showToast('Sesi berakhir otomatis (10 menit tidak aktif)');
+            }
+        }
+
+        function persistSessionActivity(username) {
+            if (!username) return;
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+                username,
+                lastActivity: Date.now()
+            }));
+        }
+
+        function resetIdleLogoutTimer() {
+            if (!currentUser) return;
+            persistSessionActivity(currentUser.username);
+            if (idleLogoutTimer) clearTimeout(idleLogoutTimer);
+            idleLogoutTimer = setTimeout(() => {
+                handleLogout('idle');
+            }, IDLE_TIMEOUT_MS);
+        }
+
+        function onUserActivity() {
+            if (!currentUser) return;
+            resetIdleLogoutTimer();
+        }
+
+        function startIdleLogoutWatcher() {
+            if (!idleListenersAttached) {
+                ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach(evt => {
+                    window.addEventListener(evt, onUserActivity, { passive: true });
+                });
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden && currentUser) {
+                        try {
+                            const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+                            const sess = raw ? JSON.parse(raw) : null;
+                            const last = Number(sess?.lastActivity || 0);
+                            if (last && (Date.now() - last) >= IDLE_TIMEOUT_MS) {
+                                handleLogout('idle');
+                                return;
+                            }
+                        } catch (e) {}
+                        resetIdleLogoutTimer();
+                    }
+                });
+                idleListenersAttached = true;
+            }
+            resetIdleLogoutTimer();
+        }
+
+        function stopIdleLogoutWatcher() {
+            if (idleLogoutTimer) {
+                clearTimeout(idleLogoutTimer);
+                idleLogoutTimer = null;
+            }
         }
 
         function getPermittedBranches() {
@@ -1580,11 +1648,17 @@
                 const sessionRaw = localStorage.getItem(SESSION_STORAGE_KEY);
                 if (sessionRaw) {
                     const session = JSON.parse(sessionRaw);
-                    const found = loadUsers().find(u => u.username === session.username);
-                    if (found) {
-                        currentUser = found;
-                        enterDashboard();
-                        return;
+                    const lastActivity = Number(session?.lastActivity || 0);
+                    if (lastActivity && (Date.now() - lastActivity) >= IDLE_TIMEOUT_MS) {
+                        localStorage.removeItem(SESSION_STORAGE_KEY);
+                    } else {
+                        const found = loadUsers().find(u => u.username === session.username);
+                        if (found) {
+                            currentUser = found;
+                            startIdleLogoutWatcher();
+                            enterDashboard();
+                            return;
+                        }
                     }
                 }
             } catch (e) {}
