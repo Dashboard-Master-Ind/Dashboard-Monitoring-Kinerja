@@ -780,6 +780,9 @@
                     periodConfigs = { ...periodConfigs, ...normalizedPeriods };
                 }
                 if (Array.isArray(payload.branches) && payload.branches.length > 0) {
+                    const sheetSioRegistry = {};
+                    let hasSheetSioColumn = false;
+
                     branchesData = payload.branches
                         .map((b, idx) => {
                             const targetSatpam = Number(b.targetSatpam) || 0;
@@ -799,10 +802,26 @@
 
                             const statusSatpam = String(b.statusSatpam || b.status || 'On Track').trim();
                             const statusTraining = String(b.statusTraining || statusSatpam || 'On Track').trim();
+                            const branchName = String(b.name || '').trim();
+
+                            const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? '';
+                            const hasExplicitSio = b.hasSioSatpam !== undefined || String(rawSio).trim() !== '';
+                            if (hasExplicitSio) {
+                                hasSheetSioColumn = true;
+                                const sioText = String(rawSio).trim();
+                                const lowerSio = sioText.toLowerCase();
+                                const isInactive = ['tidak', 'tidak ada', 'no', 'false', '0', '-', 'belum', 'nonaktif', 'expired', 'mati'].includes(lowerSio);
+                                const active = b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : (Boolean(sioText) && !isInactive);
+                                sheetSioRegistry[branchName] = {
+                                    hasSio: active,
+                                    noSio: active ? (String(b.sioNo || sioText || 'SIO-SATPAM').trim()) : '',
+                                    validUntil: sioText || 'Aktif'
+                                };
+                            }
 
                             return {
                                 rank: Number(b.rank) || idx + 1,
-                                name: String(b.name || '').trim(),
+                                name: branchName,
                                 target,
                                 targetSatpam,
                                 targetTraining,
@@ -813,16 +832,22 @@
                                 pctTraining,
                                 statusSatpam,
                                 statusTraining,
-                                status: statusSatpam
+                                status: statusSatpam,
+                                sio: String(rawSio || '').trim(),
+                                hasSioSatpam: sheetSioRegistry[branchName]?.hasSio ?? Boolean(b.hasSioSatpam)
                             };
                         })
                         .filter(b => b.name);
+
+                    if (hasSheetSioColumn) {
+                        sioRegistry = sheetSioRegistry;
+                    }
                 }
                 if (Array.isArray(payload.proportions)) {
                     proportionsData = payload.proportions;
                 }
                 if (Array.isArray(payload.sioPelatihan) && payload.sioPelatihan.length > 0) {
-                    const updatedSio = {};
+                    const updatedSio = { ...sioRegistry };
                     payload.sioPelatihan.forEach(item => {
                         const bName = String(item.branch || item.name || '').trim();
                         if (!bName) return;
@@ -875,8 +900,9 @@
         function getSioBranchesForUser() {
             const permitted = getPermittedBranches();
             return permitted.filter(b => {
-                const entry = sioRegistry[b.name];
-                if (entry) return Boolean(entry.hasSio);
+                if (Object.prototype.hasOwnProperty.call(sioRegistry, b.name)) {
+                    return Boolean(sioRegistry[b.name]?.hasSio);
+                }
                 return Boolean(b.hasSioSatpam);
             });
         }
@@ -934,12 +960,15 @@
 
             listEl.innerHTML = filtered.map(b => {
                 const info = sioRegistry[b.name] || { noSio: 'SIO-SATPAM', validUntil: 'Aktif' };
+                const detailText = b.sio && b.sio !== info.noSio
+                    ? `Keterangan L: ${b.sio}`
+                    : `${info.noSio} • Kolom L: Aktif`;
                 return `
                     <button type="button" onclick="selectBranchFromSio('${b.name.replace(/'/g, "\\'")}')"
                         class="text-left p-3 rounded-xl bg-[#0f172a]/85 hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/60 transition-all flex items-center justify-between gap-3 cursor-pointer">
                         <div class="min-w-0">
                             <div class="text-xs font-semibold text-white truncate">${b.rank}. ${b.name}</div>
-                            <div class="text-[10px] text-slate-400 mt-0.5 truncate">${info.noSio} • Berlaku s/d ${info.validUntil}</div>
+                            <div class="text-[10px] text-slate-400 mt-0.5 truncate">${detailText}</div>
                         </div>
                         <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold shrink-0">
                             Izin Satpam
