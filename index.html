@@ -1,309 +1,1311 @@
-/**
- * Google Apps Script Web App untuk PKSS Executive Monitoring Dashboard.
- * Tab yang dibutuhkan di Google Sheet:
- * 1. periode  : period | satpam | satpamTarget | satpamPct | satpamTrend | training | trainingTarget | trainingPct | trainingTrend | rev | revTarget | revPct | csat | labels | satpamSeries | trainingSeries | cumPct
- * 2. cabang   : rank | name | satpam | training | pct | statusSatpam | statusTraining | targetSatpam | targetTraining | pctSatpam | pctTraining
- * 3. proporsi : period | branch | program | value (opsional; jika kosong, fallback ke data bawaan/kalkulasi)
- * 4. users    : username | password | fullName | role | branches | category | canViewRevenue | canExport
- */
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PKSS Executive Monitoring Dashboard — Pendidikan Satpam & Training Layanan</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js & DataLabels Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 
-function doGet(e) {
-  try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const periods = readPeriods_(getSheetCaseInsensitive_(ss, 'periode'));
-    const branches = readBranches_(getSheetCaseInsensitive_(ss, 'cabang'));
-    const proportions = readProportions_(getSheetCaseInsensitive_(ss, 'proporsi'));
-    const users = readUsers_(getSheetCaseInsensitive_(ss, 'users'));
+    <style>
+        body {
+            background-color: #0b1120;
+            color: #f8fafc;
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        .card-surface {
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.96) 100%);
+            border: 1px solid #334155;
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+        }
+        .progress-bar-emerald { background: linear-gradient(90deg, #059669 0%, #10b981 60%, #34d399 100%); }
+        .progress-bar-amber { background: linear-gradient(90deg, #d97706 0%, #f59e0b 100%); }
+        .progress-bar-coral { background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%); }
+        .progress-bar-blue { background: linear-gradient(90deg, #2563eb 0%, #3b82f6 60%, #60a5fa 100%); }
+        @keyframes spin-once {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-once { animation: spin-once 0.6s ease-in-out; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-blue-500/30 selection:text-blue-200">
 
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: true, periods, branches, proportions, users }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: false, error: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
+    <!-- ==================== LOGIN GATE SCREEN ==================== -->
+    <div id="loginScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0b1120] px-4 py-8 overflow-y-auto">
+        <div class="absolute inset-0 overflow-hidden pointer-events-none">
+            <div class="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl"></div>
+            <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-purple-600/15 rounded-full blur-3xl"></div>
+        </div>
 
-function getSheetCaseInsensitive_(ss, targetName) {
-  if (!ss) return null;
-  const exact = ss.getSheetByName(targetName);
-  if (exact) return exact;
-  const needle = String(targetName || '').trim().toLowerCase();
-  return ss.getSheets().find(s => String(s.getName() || '').trim().toLowerCase() === needle) || null;
-}
+        <div class="relative w-full max-w-md card-surface rounded-2xl p-6 sm:p-8 shadow-2xl border border-slate-700/80">
+            <div class="flex flex-col items-center text-center mb-7">
+                <h2 class="text-lg sm:text-xl font-bold text-white tracking-tight">Executive Monitoring Dashboard</h2>
+                <p class="text-xs text-slate-400 mt-1">Pendidikan Satpam &amp; Training Layanan</p>
+            </div>
 
-function doPost(e) {
-  try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName('users');
-    if (!sheet) {
-      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Sheet users tidak ditemukan' }))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
+            <div id="loginError" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span id="loginErrorText">Username atau password tidak valid.</span>
+            </div>
 
-    const body = JSON.parse(e.postData.contents || '{}');
-    const action = body.action;
-    const u = body.user || {};
-    if (!u.username || String(u.username).toLowerCase() === 'admin') {
-      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Username tidak valid' }))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
+            <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label for="loginUsername" class="block text-xs font-medium text-slate-300 mb-1.5">Username</label>
+                    <input id="loginUsername" type="text" required autocomplete="username" placeholder="Masukkan username"
+                        class="w-full bg-[#0f172a] border border-slate-600 focus:border-blue-500 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-colors">
+                </div>
 
-    const data = sheet.getDataRange().getValues();
-    let foundRow = -1;
-    for (let i = 1; i < data.length; i++) {
-      if (String(data[i][0]).toLowerCase() === String(u.username).toLowerCase()) {
-        foundRow = i + 1;
-        break;
-      }
-    }
+                <div>
+                    <label for="loginPassword" class="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+                    <div class="relative">
+                        <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password"
+                            class="w-full bg-[#0f172a] border border-slate-600 focus:border-blue-500 rounded-lg px-3.5 pr-10 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-colors">
+                        <button type="button" onclick="togglePasswordVisibility('loginPassword')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
 
-    if (action === 'DELETE_USER') {
-      if (foundRow > -1) sheet.deleteRow(foundRow);
-    } else {
-      const rowValues = [
-        u.username,
-        u.password,
-        u.fullName,
-        u.role || 'LIMITED_USER',
-        Array.isArray(u.branches) ? JSON.stringify(u.branches) : (u.branches || 'ALL'),
-        u.category || 'ALL',
-        Boolean(u.canViewRevenue),
-        Boolean(u.canExport)
-      ];
-      if (foundRow > -1) {
-        sheet.getRange(foundRow, 1, 1, 8).setValues([rowValues]);
-      } else {
-        sheet.appendRow(rowValues);
-      }
-    }
+                <button type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-sm py-2.5 rounded-lg shadow-lg shadow-blue-600/20 transition-all cursor-pointer">
+                    Masuk ke Dashboard
+                </button>
+            </form>
+        </div>
+    </div>
 
-    return ContentService.createTextOutput(JSON.stringify({ ok: true }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.message }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
+    <!-- ==================== DASHBOARD WRAPPER ==================== -->
+    <div id="dashboardApp" class="hidden min-h-screen flex flex-col">
 
-function readPeriods_(sheet) {
-  const result = {};
-  if (!sheet) return result;
-  const rows = sheet.getDataRange().getValues();
-  if (rows.length < 2) return result;
-  const headers = rows[0].map(h => String(h).trim());
+        <!-- Header -->
+        <header class="sticky top-0 z-30 bg-[#0f172a]/95 backdrop-blur-md border-b border-slate-700/80 px-4 sm:px-6 py-3">
+            <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+                    <h1 class="text-sm sm:text-base lg:text-lg font-bold tracking-wide text-white truncate">
+                        EXECUTIVE MONITORING DASHBOARD <span class="text-slate-400 font-normal hidden sm:inline">—</span> <span class="hidden sm:inline text-slate-100">PENDIDIKAN SATPAM &amp; TRAINING LAYANAN</span>
+                    </h1>
+                </div>
 
-  for (let i = 1; i < rows.length; i++) {
-    const obj = {};
-    headers.forEach((h, idx) => { obj[h] = rows[i][idx]; });
-    const key = String(obj.period || '').trim().toUpperCase();
-    if (!key) continue;
+                <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                    <span id="lastUpdatedLabel" class="hidden xl:inline-block text-xs text-slate-400">Updated: Live</span>
+                    <button id="manageUsersBtn" onclick="openUserModal()" class="hidden inline-flex items-center gap-1.5 bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-300 hover:text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/>
+                        </svg>
+                        <span class="hidden sm:inline">Kelola Pengguna</span>
+                    </button>
 
-    result[key] = {
-      satpam: toNumber_(obj.satpam),
-      satpamTarget: toNumber_(obj.satpamTarget),
-      satpamPct: toPct_(obj.satpamPct),
-      satpamTrend: String(obj.satpamTrend || '+0.0%'),
-      training: toNumber_(obj.training),
-      trainingTarget: toNumber_(obj.trainingTarget),
-      trainingPct: toPct_(obj.trainingPct),
-      trainingTrend: String(obj.trainingTrend || '+0.0%'),
-      rev: formatRevenue_(obj.rev, '0 B'),
-      revTarget: formatRevenue_(obj.revTarget, '0 B'),
-      revPct: toPct_(obj.revPct),
-      csat: formatCsat_(obj.csat, '0%'),
-      labels: parseJsonArray_(obj.labels, ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']),
-      satpamSeries: parseJsonArray_(obj.satpamSeries, []),
-      trainingSeries: parseJsonArray_(obj.trainingSeries, []),
-      cumPct: parseJsonArray_(obj.cumPct, [])
-    };
-  }
-  return result;
-}
+                    <div class="hidden md:flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-lg px-2.5 py-1">
+                        <div class="w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-slate-200 text-xs font-bold" id="headerUserAvatar">A</div>
+                        <div class="leading-tight">
+                            <div class="text-[11px] font-semibold text-white" id="headerUserName">Master Admin</div>
+                            <div class="text-[10px] text-emerald-400" id="headerUserRole">Master Admin</div>
+                        </div>
+                    </div>
 
-function readBranches_(sheet) {
-  if (!sheet) return [];
-  const rows = sheet.getDataRange().getValues();
-  if (rows.length < 2) return [];
-  const headers = rows[0].map(h => normalizeHeader_(h));
-  return rows.slice(1).map((r, idx) => {
-    const obj = {};
-    headers.forEach((h, i) => { obj[h] = r[i]; });
-    const satpam = toNumber_(obj.satpam);
-    const training = toNumber_(obj.training);
-    const targetSatpam = toNumber_(obj.targetSatpam ?? obj.targetsatpam ?? obj.target_satpam);
-    const targetTraining = toNumber_(obj.targetTraining ?? obj.targettraining ?? obj.target_training);
-    const target = toNumber_(obj.target) || (targetSatpam + targetTraining);
-    const pctSatpam = hasValue_(obj.pctSatpam ?? obj.pctsatpam ?? obj.pct_satpam)
-      ? toNumber_(obj.pctSatpam ?? obj.pctsatpam ?? obj.pct_satpam)
-      : (targetSatpam > 0 ? Number(((satpam / targetSatpam) * 100).toFixed(1)) : 0);
-    const pctTraining = hasValue_(obj.pctTraining ?? obj.pcttraining ?? obj.pct_training)
-      ? toNumber_(obj.pctTraining ?? obj.pcttraining ?? obj.pct_training)
-      : (targetTraining > 0 ? Number(((training / targetTraining) * 100).toFixed(1)) : 0);
-    const pct = hasValue_(obj.pct)
-      ? toNumber_(obj.pct)
-      : (target > 0 ? Number((((satpam + training) / target) * 100).toFixed(1)) : 0);
+                    <button onclick="handleLogout()" title="Logout" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-red-500/20 border border-slate-600 hover:border-red-500/40 text-slate-300 hover:text-red-300 text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"/>
+                        </svg>
+                        <span class="hidden sm:inline">Logout</span>
+                    </button>
+                </div>
+            </div>
+        </header>
 
-    const rawStatusSatpam = obj.statusSatpam ?? obj.statussatpam ?? obj.status_satpam ?? obj.status ?? 'On Track';
-    const rawStatusTraining = obj.statusTraining ?? obj.statustraining ?? obj.status_training ?? rawStatusSatpam ?? 'On Track';
-    const statusSatpam = String(rawStatusSatpam || 'On Track').trim();
-    const statusTraining = String(rawStatusTraining || statusSatpam || 'On Track').trim();
+        <!-- Main Container -->
+        <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5">
 
-    return {
-      rank: toNumber_(obj.rank) || idx + 1,
-      name: String(obj.name || '').trim(),
-      target,
-      targetSatpam,
-      targetTraining,
-      satpam,
-      training,
-      pct,
-      pctSatpam,
-      pctTraining,
-      statusSatpam,
-      statusTraining,
-      status: statusSatpam
-    };
-  }).filter(b => b.name);
-}
+            <!-- Toolbar Filter -->
+            <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#1e293b]/50 border border-slate-700/70 rounded-xl p-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2">
+                        <label for="periodFilter" class="text-xs font-medium text-slate-400">Period:</label>
+                        <select id="periodFilter" onchange="applyFilters()" class="bg-[#0f172a] border border-slate-600 hover:border-blue-500 text-slate-100 text-xs rounded-lg px-3 py-2 focus:outline-none cursor-pointer">
+                            <option value="YTD">YTD 2026 (Jan - Dec 2026)</option>
+                            <option value="DEC">Monthly View: December 2026</option>
+                            <option value="Q4">Quarterly: Q4 2026</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label for="branchFilter" class="text-xs font-medium text-slate-400">Branch:</label>
+                        <select id="branchFilter" onchange="applyFilters()" class="bg-[#0f172a] border border-slate-600 hover:border-blue-500 text-slate-100 text-xs rounded-lg px-3 py-2 focus:outline-none cursor-pointer min-w-[160px]"></select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label for="categoryFilter" class="text-xs font-medium text-slate-400">Category:</label>
+                        <select id="categoryFilter" onchange="applyFilters()" class="bg-[#0f172a] border border-slate-600 hover:border-blue-500 text-slate-100 text-xs rounded-lg px-3 py-2 focus:outline-none cursor-pointer">
+                            <option value="ALL">All Programs (Satpam / Training)</option>
+                            <option value="SATPAM">Pendidikan Satpam</option>
+                            <option value="TRAINING">Training Layanan</option>
+                        </select>
+                    </div>
+                </div>
 
-function readProportions_(sheet) {
-  if (!sheet) return [];
-  const rows = sheet.getDataRange().getValues();
-  if (rows.length < 2) return [];
-  const headers = rows[0].map(h => String(h || '').trim().toLowerCase());
-  const pIdx = headers.indexOf('period');
-  const bIdx = headers.indexOf('branch');
-  const progIdx = headers.indexOf('program');
-  const vIdx = headers.indexOf('value');
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <button id="exportBtn" onclick="exportCSV()" class="inline-flex items-center gap-1.5 bg-[#0f172a] hover:bg-slate-800 border border-slate-600 text-slate-200 text-xs font-medium px-3.5 py-2 rounded-lg transition-colors">
+                        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                        Export CSV
+                    </button>
+                    <button onclick="refreshDashboard()" class="inline-flex items-center gap-1.5 bg-[#0f172a] hover:bg-slate-800 border border-slate-600 text-slate-200 text-xs font-medium px-3.5 py-2 rounded-lg transition-colors">
+                        <svg id="refreshIcon" class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        Refresh Data
+                    </button>
+                    <button id="sheetConfigBtn" onclick="openSheetModal()" class="hidden inline-flex items-center gap-1.5 bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 hover:text-white text-xs font-semibold px-3 py-2 rounded-lg transition-colors">
+                        Sheets Sync
+                    </button>
+                </div>
+            </section>
 
-  return rows.slice(1).map(r => {
-    const program = String(r[progIdx >= 0 ? progIdx : 2] || '').trim();
-    const value = toNumber_(r[vIdx >= 0 ? vIdx : 3]);
-    if (!program) return null;
-    return {
-      period: String(r[pIdx >= 0 ? pIdx : 0] || 'ALL').trim().toUpperCase() || 'ALL',
-      branch: String(r[bIdx >= 0 ? bIdx : 1] || 'ALL').trim() || 'ALL',
-      program,
-      value
-    };
-  }).filter(Boolean);
-}
+            <!-- KPI Cards (5) -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="card-surface rounded-xl p-4 flex flex-col justify-between">
+                    <h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">Total Peserta Satpam</h2>
+                    <div class="mt-3">
+                        <div class="flex items-baseline justify-between">
+                            <span id="kpiSatpamVal" class="text-2xl xl:text-[26px] font-bold text-white">18,450</span>
+                        </div>
+                        <p id="kpiSatpamTarget" class="text-[11px] text-slate-400 mt-1">Target: 20,000 (92.2% Achieved)</p>
+                    </div>
+                </div>
 
-function normalizeHeader_(header) {
-  const raw = String(header || '').trim();
-  const compact = raw.replace(/[\s_-]+(.)?/g, (_, chr, idx) => (chr ? (idx === 0 ? chr.toLowerCase() : chr.toUpperCase()) : ''));
-  const map = {
-    targetsatpam: 'targetSatpam',
-    targettraining: 'targetTraining',
-    pctsatpam: 'pctSatpam',
-    pcttraining: 'pctTraining',
-    statussatpam: 'statusSatpam',
-    statustraining: 'statusTraining'
-  };
-  return map[compact.toLowerCase()] || compact;
-}
+                <div class="card-surface rounded-xl p-4 flex flex-col justify-between">
+                    <h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">Total Training Layanan</h2>
+                    <div class="mt-3">
+                        <div class="flex items-baseline justify-between">
+                            <span id="kpiTrainingVal" class="text-2xl xl:text-[26px] font-bold text-white">12,180</span>
+                        </div>
+                        <p id="kpiTrainingTarget" class="text-[11px] text-slate-400 mt-1">Target: 13,500 (90.2% Achieved)</p>
+                    </div>
+                </div>
 
-function hasValue_(val) {
-  return val !== undefined && val !== null && String(val).trim() !== '';
-}
+                <div id="revenueCard" class="card-surface rounded-xl p-4 flex flex-col justify-between">
+                    <h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">Total Satpam + Training</h2>
+                    <div id="revenueCardContent" class="mt-3">
+                        <span id="kpiRevenueVal" class="text-2xl xl:text-[26px] font-bold text-white">0</span>
+                        <p id="kpiRevenueTarget" class="text-[11px] text-slate-400 mt-1">Target: 0 (0.0% Achieved)</p>
+                    </div>
+                    <div id="revenueLockedOverlay" class="hidden mt-3 flex flex-col items-center justify-center py-2 text-center">
+                        <span class="text-xs font-semibold text-amber-400">🔒 Akses Dibatasi</span>
+                        <span class="text-[10px] text-slate-500">Hubungi Master Admin</span>
+                    </div>
+                </div>
 
-function toNumber_(val) {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-  const cleaned = String(val || '').replace(/[^0-9.-]/g, '');
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
+                <div class="card-surface rounded-xl p-4 flex flex-col justify-between">
+                    <h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">Cabang Termonitor</h2>
+                    <div class="mt-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-baseline gap-1.5">
+                                <span id="kpiBranchVal" class="text-2xl xl:text-[26px] font-bold text-white">35</span>
+                                <span class="text-xs text-slate-400">Cabang</span>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold">Active</span>
+                        </div>
+                        <p id="kpiBranchSub" class="text-[11px] text-slate-400 mt-1">100% Reporting Active</p>
+                    </div>
+                </div>
 
-function toPct_(val) {
-  if (val === undefined || val === null || String(val).trim() === '') return 0;
-  const rawStr = String(val).trim();
-  const hasPercentSign = rawStr.includes('%');
-  const num = toNumber_(rawStr);
-  if (!Number.isFinite(num)) return 0;
-  // Jika berasal dari format persentase Google Sheets (desimal 0..1 tanpa tanda '%'), konversi ke skala 0..100
-  const scaled = (!hasPercentSign && num > 0 && num <= 1) ? num * 100 : num;
-  return Number(scaled.toFixed(1));
-}
+                <div class="card-surface rounded-xl p-4 flex flex-col justify-between">
+                    <h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">Total Pencapaian (%)</h2>
+                    <div class="mt-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="kpiCsatVal" class="text-2xl xl:text-[26px] font-bold text-white">0.0%</span>
+                            <span id="kpiTotalStatusBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold">On Track</span>
+                        </div>
+                        <p id="kpiTotalTargetSub" class="text-[11px] text-slate-400 mt-1">Satpam + Training (0 / 0)</p>
+                    </div>
+                </div>
+            </section>
 
-function formatRevenue_(val, fallback) {
-  if (val === undefined || val === null || String(val).trim() === '') return fallback;
-  if (typeof val === 'number') {
-    return Number.isFinite(val) ? `${Number(val.toFixed(1))} B` : fallback;
-  }
-  const str = String(val).trim();
-  const normalized = str.replace(',', '.');
-  const num = Number(normalized);
-  if (Number.isFinite(num)) return `${Number(num.toFixed(1))} B`;
-  return str;
-}
+            <!-- Charts Row -->
+            <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div class="lg:col-span-8 card-surface rounded-xl p-4 sm:p-5">
+                    <h3 class="text-xs sm:text-sm font-semibold text-white uppercase tracking-wider mb-4">Progress Pencapaian Periodik 2026 (Target vs Realisasi)</h3>
+                    <div class="h-64 sm:h-72">
+                        <canvas id="periodicChart"></canvas>
+                    </div>
+                </div>
+                <div class="lg:col-span-4 card-surface rounded-xl p-4 sm:p-5 flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-4">
+                        <h3 class="text-xs sm:text-sm font-semibold text-white uppercase tracking-wider">Proporsi Program &amp; Sertifikasi</h3>
+                        <span id="doughnutScopeLabel" class="text-[10px] text-slate-400 truncate">YTD • All Cabang</span>
+                    </div>
+                    <div class="flex-1 h-64 sm:h-72 flex items-center justify-center">
+                        <canvas id="doughnutChart"></canvas>
+                    </div>
+                </div>
+            </section>
 
-function formatCsat_(val, fallback) {
-  if (val === undefined || val === null || String(val).trim() === '') return fallback;
-  const str = String(val).trim();
-  if (str.includes('%')) return str;
-  const pct = toPct_(str);
-  return `${pct.toFixed(1)}%`;
-}
+            <!-- Table & Top/Bottom 5 Row -->
+            <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <div class="lg:col-span-8 card-surface rounded-xl p-4 sm:p-5 flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-xs sm:text-sm font-semibold text-white uppercase tracking-wider">Monitoring Pencapaian Per Cabang</h3>
+                        <span id="tableCountBadge" class="text-[11px] text-slate-400">35 Cabang</span>
+                    </div>
+                    <div class="overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="text-[11px] uppercase text-slate-400 border-b border-slate-700/80">
+                                <tr>
+                                    <th class="py-2.5 px-2">No</th>
+                                    <th class="py-2.5 px-2">Cabang</th>
+                                    <th class="py-2.5 px-2 text-right">Target Satpam</th>
+                                    <th class="py-2.5 px-2 text-right">Target Training</th>
+                                    <th class="py-2.5 px-2 text-right">Realisasi Satpam</th>
+                                    <th class="py-2.5 px-2 text-right">Realisasi Training</th>
+                                    <th class="py-2.5 px-2 text-right">Capaian Satpam</th>
+                                    <th class="py-2.5 px-2 text-right">Capaian Training</th>
+                                    <th class="py-2.5 px-2 text-center">Status Satpam</th>
+                                    <th class="py-2.5 px-2 text-center">Status Training</th>
+                                    <th class="py-2.5 px-2 text-center">Rank</th>
+                                </tr>
+                            </thead>
+                            <tbody id="branchTableBody" class="divide-y divide-slate-800/80"></tbody>
+                        </table>
+                    </div>
+                    <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-700/70 text-xs">
+                        <span id="paginationInfo" class="text-slate-400">Page 1</span>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="changePage(-1)" id="prevPageBtn" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200">Prev</button>
+                            <button onclick="changePage(1)" id="nextPageBtn" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200">Next</button>
+                        </div>
+                    </div>
+                </div>
 
-function readUsers_(sheet) {
-  if (!sheet) return [];
-  const rows = sheet.getDataRange().getValues();
-  if (rows.length < 2) return [];
+                <div class="lg:col-span-4 card-surface rounded-xl p-4 sm:p-5 space-y-5">
+                    <div>
+                        <h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Top 5 Branch Achievement</h3>
+                        <div id="top5Container" class="space-y-2.5"></div>
+                    </div>
+                    <div class="border-t border-slate-700/70 pt-4">
+                        <h3 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Bottom 5 Branch Achievement</h3>
+                        <div id="bottom5Container" class="space-y-2.5"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
 
-  const firstRow = rows[0].map(h => String(h || '').trim().toLowerCase());
-  const hasHeader = firstRow.includes('username') || firstRow.includes('password');
-  const dataRows = hasHeader ? rows.slice(1) : rows;
+    <!-- ==================== USER MANAGEMENT MODAL ==================== -->
+    <div id="userModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="w-full max-w-4xl card-surface rounded-2xl border border-slate-700 shadow-2xl overflow-hidden my-8">
+            <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-700/80 bg-[#0f172a]/80">
+                <div>
+                    <h3 class="text-sm sm:text-base font-bold text-white">Kelola Pengguna &amp; Hak Akses</h3>
+                    <p class="text-[11px] text-slate-400">Hanya Master Admin yang dapat menambah, mengedit, atau menghapus akun pengguna.</p>
+                </div>
+                <button onclick="closeUserModal()" class="w-8 h-8 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center">✕</button>
+            </div>
+            <div class="p-5 sm:p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+                <form id="userForm" onsubmit="saveUser(event)" class="bg-[#0f172a]/70 border border-slate-700/80 rounded-xl p-4 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 id="userFormTitle" class="text-xs font-semibold uppercase tracking-wider text-blue-400">Tambah Pengguna Terbatas Baru</h4>
+                        <button type="button" id="cancelEditUserBtn" onclick="resetUserForm()" class="hidden text-[11px] text-slate-400 hover:text-white underline">Batal Edit</button>
+                    </div>
+                    <input type="hidden" id="editingUsername" value="">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <input id="formFullName" type="text" required placeholder="Nama Lengkap" class="bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white">
+                        <input id="formUsername" type="text" required placeholder="Username" class="bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white">
+                        <input id="formPassword" type="text" required placeholder="Password" class="bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <select id="formBranchScope" onchange="toggleBranchPicker()" class="bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white">
+                            <option value="ALL">Semua Cabang (35 Cabang)</option>
+                            <option value="SPECIFIC">Pilih Cabang Tertentu</option>
+                        </select>
+                        <select id="formCategoryScope" class="bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white">
+                            <option value="ALL">Semua Program (Satpam & Training)</option>
+                            <option value="SATPAM">Pendidikan Satpam Saja</option>
+                            <option value="TRAINING">Training Layanan Saja</option>
+                        </select>
+                    </div>
+                    <div id="specificBranchesBox" class="hidden bg-[#1e293b]/70 border border-slate-700 rounded-lg p-3">
+                        <div class="text-[11px] font-medium text-slate-300 mb-2">Centang cabang yang diizinkan:</div>
+                        <div id="branchCheckboxesGrid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2 max-h-36 overflow-y-auto pr-1 text-xs"></div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-5">
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                            <input id="formCanViewRevenue" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-blue-600">
+                            Tampilkan Revenue / Pendapatan
+                        </label>
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                            <input id="formCanExport" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-blue-600">
+                            Izinkan Export CSV
+                        </label>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" id="saveUserBtn" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg">Simpan Pengguna</button>
+                    </div>
+                </form>
 
-  const idxUser = hasHeader ? Math.max(0, firstRow.indexOf('username')) : 0;
-  const idxPass = hasHeader ? Math.max(1, firstRow.indexOf('password')) : 1;
-  const idxName = hasHeader ? (firstRow.indexOf('fullname') >= 0 ? firstRow.indexOf('fullname') : 2) : 2;
-  const idxRole = hasHeader ? (firstRow.indexOf('role') >= 0 ? firstRow.indexOf('role') : 3) : 3;
-  const idxBranches = hasHeader ? (firstRow.indexOf('branches') >= 0 ? firstRow.indexOf('branches') : 4) : 4;
-  const idxCategory = hasHeader ? (firstRow.indexOf('category') >= 0 ? firstRow.indexOf('category') : 5) : 5;
-  const idxRev = hasHeader ? (firstRow.indexOf('canviewrevenue') >= 0 ? firstRow.indexOf('canviewrevenue') : 6) : 6;
-  const idxExport = hasHeader ? (firstRow.indexOf('canexport') >= 0 ? firstRow.indexOf('canexport') : 7) : 7;
+                <div class="overflow-x-auto border border-slate-700/80 rounded-xl">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-[#0f172a] text-[11px] uppercase text-slate-400">
+                            <tr>
+                                <th class="py-2.5 px-3">Pengguna</th>
+                                <th class="py-2.5 px-3">Role</th>
+                                <th class="py-2.5 px-3">Cabang</th>
+                                <th class="py-2.5 px-3">Kategori</th>
+                                <th class="py-2.5 px-3">Izin</th>
+                                <th class="py-2.5 px-3 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody" class="divide-y divide-slate-800 bg-[#1e293b]/40"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
 
-  return dataRows.map(r => {
-    const username = String(r[idxUser] || '').trim();
-    if (!username || username.toLowerCase() === 'admin') return null;
-    let branches = r[idxBranches] || 'ALL';
-    if (typeof branches === 'string' && branches.trim().startsWith('[')) {
-      try { branches = JSON.parse(branches); } catch (e) { branches = 'ALL'; }
-    }
-    const toBool_ = (v) => v === true || String(v).trim().toLowerCase() === 'true' || v === 1;
-    return {
-      username,
-      password: String(r[idxPass] || '').trim(),
-      fullName: String(r[idxName] || username).trim(),
-      role: String(r[idxRole] || 'LIMITED_USER').trim() || 'LIMITED_USER',
-      branches,
-      category: String(r[idxCategory] || 'ALL').trim() || 'ALL',
-      canViewRevenue: toBool_(r[idxRev]),
-      canExport: toBool_(r[idxExport])
-    };
-  }).filter(Boolean);
-}
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 z-[60] bg-slate-800 border border-slate-600 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-xl"></div>
 
-function parseJsonArray_(val, fallback) {
-  if (Array.isArray(val)) return val;
-  if (typeof val === 'string' && val.trim()) {
-    try {
-      const parsed = JSON.parse(val);
-      if (Array.isArray(parsed)) return parsed;
-    } catch (e) {}
-  }
-  return fallback;
-}
+    <!-- ==================== GOOGLE SHEETS SYNC MODAL ==================== -->
+    <div id="sheetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="w-full max-w-lg card-surface rounded-2xl border border-slate-700 shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-700/80 bg-[#0f172a]/80">
+                <div>
+                    <h3 class="text-sm font-bold text-white">Pengaturan Google Sheets Web App</h3>
+                    <p class="text-[11px] text-slate-400">Hubungkan dashboard ke URL Google Apps Script untuk sinkronisasi data bulanan.</p>
+                </div>
+                <button onclick="closeSheetModal()" class="w-8 h-8 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center">✕</button>
+            </div>
+            <div class="p-5 space-y-4 text-xs">
+                <div>
+                    <label for="sheetWebAppUrl" class="block text-slate-300 font-medium mb-1.5">Web App URL (JSON)</label>
+                    <input id="sheetWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+                        class="w-full bg-[#0f172a] border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div class="bg-[#0f172a]/80 border border-slate-700 rounded-lg p-3 text-[11px] text-slate-400 space-y-1">
+                    <p class="text-slate-200 font-semibold">Tab yang diharapkan pada Google Sheet:</p>
+                    <p>• <code class="text-emerald-300">periode</code> (YTD, DEC, Q4)</p>
+                    <p>• <code class="text-emerald-300">cabang</code> (35 cabang)</p>
+                    <p>• <code class="text-emerald-300">proporsi</code> (opsional: period, branch, program, value)</p>
+                    <p>• <code class="text-emerald-300">users</code> (opsional, sinkronisasi akun)</p>
+                </div>
+                <div class="flex items-center justify-between pt-2">
+                    <button type="button" onclick="clearSheetUrl()" class="text-red-400 hover:underline">Reset ke Data Lokal</button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeSheetModal()" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-300">Batal</button>
+                        <button type="button" onclick="saveAndSyncSheetUrl()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Simpan &amp; Sync</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
-function testUsersSheet() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = getSheetCaseInsensitive_(ss, 'users');
-  Logger.log('Sheet names: ' + JSON.stringify(ss.getSheets().map(s => s.getName())));
-  Logger.log('users sheet found? ' + Boolean(sheet));
-  if (sheet) {
-    Logger.log('rows: ' + JSON.stringify(sheet.getDataRange().getValues()));
-    Logger.log('readUsers_: ' + JSON.stringify(readUsers_(sheet)));
-  }
-}
+    <script>
+        if (typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
+            Chart.register(ChartDataLabels);
+        }
+
+        // ==================== DATASET 35 CABANG ====================
+        let branchesData = [
+            { rank: 1, name: 'Cirebon', target: 1200, satpam: 710, training: 510, pct: 101.7, statusSatpam: 'Target Achieved', statusTraining: 'Target Achieved', status: 'Target Achieved' },
+            { rank: 2, name: 'Purwokerto', target: 1150, satpam: 680, training: 480, pct: 100.9, statusSatpam: 'Target Achieved', statusTraining: 'On Track', status: 'Target Achieved' },
+            { rank: 3, name: 'Makassar', target: 1400, satpam: 850, training: 540, pct: 99.3, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 4, name: 'Ambon', target: 800, satpam: 460, training: 330, pct: 98.8, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 5, name: 'Kupang', target: 750, satpam: 440, training: 300, pct: 98.7, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 6, name: 'Palembang', target: 1100, satpam: 620, training: 450, pct: 97.3, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 7, name: 'Surabaya', target: 1500, satpam: 890, training: 550, pct: 96.0, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 8, name: 'Bandung', target: 1450, satpam: 860, training: 525, pct: 95.5, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 9, name: 'Semarang', target: 1300, satpam: 770, training: 465, pct: 95.0, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 10, name: 'Medan', target: 1350, satpam: 790, training: 485, pct: 94.4, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 11, name: 'Yogyakarta', target: 1050, satpam: 610, training: 375, pct: 93.8, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 12, name: 'Denpasar', target: 1100, satpam: 640, training: 385, pct: 93.2, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 13, name: 'Balikpapan', target: 980, satpam: 570, training: 340, pct: 92.9, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 14, name: 'Banjarmasin', target: 950, satpam: 550, training: 330, pct: 92.6, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 15, name: 'Pekanbaru', target: 1020, satpam: 590, training: 350, pct: 92.2, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 16, name: 'Manado', target: 880, satpam: 510, training: 298, pct: 91.8, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 17, name: 'Pontianak', target: 870, satpam: 500, training: 295, pct: 91.4, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 18, name: 'Malang', target: 990, satpam: 570, training: 330, pct: 90.9, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 19, name: 'Solo', target: 940, satpam: 540, training: 310, pct: 90.4, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 20, name: 'Jakarta 1', target: 1600, satpam: 920, training: 520, pct: 90.0, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 21, name: 'Padang', target: 860, satpam: 490, training: 280, pct: 89.5, statusSatpam: 'On Track', statusTraining: 'On Track', status: 'On Track' },
+            { rank: 22, name: 'Jambi', target: 780, satpam: 440, training: 252, pct: 88.7, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 23, name: 'Samarinda', target: 820, satpam: 460, training: 262, pct: 88.0, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 24, name: 'Mataram', target: 740, satpam: 415, training: 232, pct: 87.4, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 25, name: 'Kendari', target: 700, satpam: 390, training: 218, pct: 86.9, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 26, name: 'Palu', target: 690, satpam: 380, training: 214, pct: 86.1, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 27, name: 'Bekasi', target: 1180, satpam: 650, training: 358, pct: 85.4, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 28, name: 'Tangerang', target: 1150, satpam: 630, training: 345, pct: 84.8, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 29, name: 'Bogor', target: 1080, satpam: 590, training: 318, pct: 84.1, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 30, name: 'Serang', target: 810, satpam: 440, training: 235, pct: 83.3, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 31, name: 'Jayapura', target: 650, satpam: 345, training: 183, pct: 81.2, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 32, name: 'Ternate', target: 620, satpam: 325, training: 174, pct: 80.5, statusSatpam: 'Needs Review', statusTraining: 'Needs Review', status: 'Needs Review' },
+            { rank: 33, name: 'Jakarta 2', target: 1400, satpam: 720, training: 392, pct: 79.4, statusSatpam: 'At Risk', statusTraining: 'At Risk', status: 'At Risk' },
+            { rank: 34, name: 'Batam', target: 900, satpam: 455, training: 248, pct: 78.1, statusSatpam: 'At Risk', statusTraining: 'At Risk', status: 'At Risk' },
+            { rank: 35, name: 'Lampung', target: 920, satpam: 455, training: 249, pct: 76.5, statusSatpam: 'At Risk', statusTraining: 'At Risk', status: 'At Risk' }
+        ];
+
+        let periodConfigs = {
+            YTD: {
+                satpam: 18450, satpamTarget: 20000, satpamPct: 92.2, satpamTrend: '+6.4%',
+                training: 12180, trainingTarget: 13500, trainingPct: 90.2, trainingTrend: '+4.8%',
+                rev: '42.8 B', revTarget: '45.0 B', revPct: 95.1, csat: '94.8%',
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                satpamSeries: [340, 360, 410, 430, 470, 510, 540, 570, 600, 650, 690, 740],
+                trainingSeries: [220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 430, 460],
+                cumPct: [75, 76, 75, 75, 75, 80, 83, 85, 87, 94, 92.2, 92.2]
+            },
+            DEC: {
+                satpam: 1840, satpamTarget: 1950, satpamPct: 94.4, satpamTrend: '+7.1%',
+                training: 1210, trainingTarget: 1300, trainingPct: 93.1, trainingTrend: '+5.5%',
+                rev: '4.1 B', revTarget: '4.3 B', revPct: 95.3, csat: '95.2%',
+                labels: ['W1', 'W2', 'W3', 'W4'],
+                satpamSeries: [420, 450, 470, 500],
+                trainingSeries: [270, 295, 315, 330],
+                cumPct: [90, 91.5, 93.0, 94.4]
+            },
+            Q4: {
+                satpam: 5120, satpamTarget: 5500, satpamPct: 93.1, satpamTrend: '+6.8%',
+                training: 3420, trainingTarget: 3750, trainingPct: 91.2, trainingTrend: '+5.1%',
+                rev: '12.4 B', revTarget: '13.0 B', revPct: 95.4, csat: '95.0%',
+                labels: ['Oct', 'Nov', 'Dec'],
+                satpamSeries: [1620, 1710, 1790],
+                trainingSeries: [1080, 1140, 1200],
+                cumPct: [91.0, 92.2, 93.1]
+            }
+        };
+
+        let proportionsData = [];
+
+        const PROGRAM_META = {
+            'Gada Pratama': { category: 'SATPAM', color: '#3b82f6', defaultWeight: 38 },
+            'Gada Madya': { category: 'SATPAM', color: '#6366f1', defaultWeight: 18 },
+            'Gada Utama': { category: 'SATPAM', color: '#10b981', defaultWeight: 8 },
+            'Service Excellence': { category: 'TRAINING', color: '#f97316', defaultWeight: 22 },
+            'Hospitality & Security': { category: 'TRAINING', color: '#eab308', defaultWeight: 14 }
+        };
+
+        // ==================== AUTH & RBAC ====================
+        const USERS_STORAGE_KEY = 'pkss_dashboard_users_v1';
+        const SESSION_STORAGE_KEY = 'pkss_dashboard_session_v1';
+        const SHEET_URL_STORAGE_KEY = 'pkss_dashboard_sheet_url_v1';
+        const DEFAULT_SHEET_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbz21givnMNhlzr7x03gplG0zN0RZfZ7Y-N88hWITJPu2cahYSeCn7QBbIVLosfH6qFS/exec';
+
+        const defaultMasterAdmin = {
+            username: 'admin', password: 'pkss2026', fullName: 'Master Admin',
+            role: 'MASTER_ADMIN', branches: 'ALL', category: 'ALL', canViewRevenue: true, canExport: true
+        };
+
+        let remoteUsers = [];
+        let currentUser = null;
+        let filteredBranches = [...branchesData];
+        let currentPage = 1;
+        const pageSize = 10;
+        let periodicChartInstance = null;
+        let doughnutChartInstance = null;
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        function loadUsers() {
+            try {
+                const raw = localStorage.getItem(USERS_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                const merged = [...remoteUsers, ...parsed];
+                const deduped = new Map();
+                merged.forEach(u => {
+                    if (u && u.username && u.username.toLowerCase() !== 'admin') {
+                        deduped.set(u.username.toLowerCase(), u);
+                    }
+                });
+                return [defaultMasterAdmin, ...Array.from(deduped.values())];
+            } catch (e) {
+                return [defaultMasterAdmin];
+            }
+        }
+
+        function saveUsersToStorage(users) {
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([defaultMasterAdmin, ...users.filter(u => u.username !== 'admin')]));
+        }
+
+        function getSheetWebAppUrl() {
+            return (localStorage.getItem(SHEET_URL_STORAGE_KEY) || DEFAULT_SHEET_WEB_APP_URL || '').trim();
+        }
+
+        function normalizePctDisplay(val) {
+            if (val === undefined || val === null || String(val).trim() === '') return 0;
+            const rawStr = String(val).trim();
+            const hasPercentSign = rawStr.includes('%');
+            const num = Number(rawStr.replace(',', '.').replace(/[^0-9.-]/g, ''));
+            if (!Number.isFinite(num)) return 0;
+            const scaled = (!hasPercentSign && num > 0 && num <= 1) ? num * 100 : num;
+            return Number(scaled.toFixed(1));
+        }
+
+        function formatRevenueDisplay(val) {
+            if (val === undefined || val === null || String(val).trim() === '') return '0 B';
+            if (typeof val === 'number') return `${Number(val.toFixed(1))} B`;
+            const cleaned = String(val).replace(/^Rp\s*/i, '').replace(',', '.').trim();
+            const num = Number(cleaned);
+            if (Number.isFinite(num) && !/[a-zA-Z]/.test(cleaned)) {
+                return `${Number(num.toFixed(1))} B`;
+            }
+            return cleaned;
+        }
+
+        function formatShortNumber(val) {
+            const num = Number(val) || 0;
+            const abs = Math.abs(num);
+            if (abs >= 1e9) {
+                return (Math.trunc((num / 1e9) * 10) / 10).toFixed(1).replace('.', ',') + ' M';
+            }
+            if (abs >= 1e6) {
+                return (Math.trunc((num / 1e6) * 10) / 10).toFixed(1).replace('.', ',') + ' Jt';
+            }
+            if (abs >= 1e3) {
+                return (Math.trunc((num / 1e3) * 10) / 10).toFixed(1).replace('.', ',') + ' Rb';
+            }
+            return num.toLocaleString('id-ID');
+        }
+
+        function togglePasswordVisibility(id) {
+            const el = document.getElementById(id);
+            el.type = el.type === 'password' ? 'text' : 'password';
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const username = document.getElementById('loginUsername').value.trim();
+            const password = document.getElementById('loginPassword').value.trim();
+            const errorBox = document.getElementById('loginError');
+
+            let users = loadUsers();
+            let found = users.find(u => u.username.toLowerCase() === username.toLowerCase() && String(u.password).trim() === password);
+
+            if (!found && getSheetWebAppUrl()) {
+                document.getElementById('loginErrorText').textContent = 'Memeriksa akun ke Google Sheets...';
+                errorBox.classList.remove('hidden');
+                await syncFromGoogleSheets(false);
+                users = loadUsers();
+                found = users.find(u => u.username.toLowerCase() === username.toLowerCase() && String(u.password).trim() === password);
+            }
+
+            if (!found) {
+                document.getElementById('loginErrorText').textContent = 'Username atau password salah. Silakan coba lagi.';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+            errorBox.classList.add('hidden');
+            currentUser = found;
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ username: found.username }));
+            enterDashboard();
+            showToast(`Selamat datang, ${found.fullName}`);
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+            document.getElementById('dashboardApp').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('loginPassword').value = '';
+        }
+
+        function getPermittedBranches() {
+            if (!currentUser || currentUser.role === 'MASTER_ADMIN' || currentUser.branches === 'ALL') {
+                return [...branchesData];
+            }
+            return branchesData.filter(b => Array.isArray(currentUser.branches) && currentUser.branches.includes(b.name));
+        }
+
+        function enterDashboard() {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('dashboardApp').classList.remove('hidden');
+
+            const isAdmin = currentUser.role === 'MASTER_ADMIN';
+            document.getElementById('headerUserName').textContent = currentUser.fullName;
+            document.getElementById('headerUserRole').textContent = isAdmin ? 'Master Admin' : 'User Terbatas';
+            document.getElementById('headerUserRole').className = isAdmin ? 'text-[10px] text-emerald-400' : 'text-[10px] text-amber-400';
+            document.getElementById('headerUserAvatar').textContent = (currentUser.fullName || 'U').charAt(0).toUpperCase();
+
+            document.getElementById('manageUsersBtn').classList.toggle('hidden', !isAdmin);
+            document.getElementById('sheetConfigBtn').classList.toggle('hidden', !isAdmin);
+            document.getElementById('exportBtn').classList.toggle('hidden', !currentUser.canExport);
+
+            populateBranchDropdown();
+            renderTopBottom5();
+            applyFilters();
+        }
+
+        function openSheetModal() {
+            if (!currentUser || currentUser.role !== 'MASTER_ADMIN') return;
+            document.getElementById('sheetWebAppUrl').value = getSheetWebAppUrl();
+            document.getElementById('sheetModal').classList.remove('hidden');
+        }
+
+        function closeSheetModal() {
+            document.getElementById('sheetModal').classList.add('hidden');
+        }
+
+        function clearSheetUrl() {
+            localStorage.removeItem(SHEET_URL_STORAGE_KEY);
+            remoteUsers = [];
+            proportionsData = [];
+            document.getElementById('sheetWebAppUrl').value = '';
+            closeSheetModal();
+            applyFilters();
+            showToast('Kembali menggunakan data bawaan/lokal');
+        }
+
+        async function saveAndSyncSheetUrl() {
+            const url = document.getElementById('sheetWebAppUrl').value.trim();
+            if (!url) {
+                showToast('Masukkan URL Web App Google Apps Script terlebih dahulu');
+                return;
+            }
+            localStorage.setItem(SHEET_URL_STORAGE_KEY, url);
+            closeSheetModal();
+            await syncFromGoogleSheets(true);
+        }
+
+        async function syncFromGoogleSheets(showFeedback = false) {
+            const url = getSheetWebAppUrl();
+            if (!url) return false;
+
+            try {
+                const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now());
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const text = await res.text();
+                let payload;
+                try {
+                    payload = JSON.parse(text);
+                } catch (parseErr) {
+                    throw new Error('Respon bukan JSON. Cek apakah URL /exec & izin Anyone sudah benar.');
+                }
+                if (payload.ok === false) {
+                    throw new Error(payload.error || 'Error dari Apps Script');
+                }
+
+                if (payload.periods && typeof payload.periods === 'object') {
+                    const normalizedPeriods = {};
+                    Object.entries(payload.periods).forEach(([k, v]) => {
+                        if (!v || typeof v !== 'object') return;
+                        normalizedPeriods[k] = {
+                            ...v,
+                            satpamPct: normalizePctDisplay(v.satpamPct),
+                            trainingPct: normalizePctDisplay(v.trainingPct),
+                            revPct: normalizePctDisplay(v.revPct),
+                            rev: formatRevenueDisplay(v.rev),
+                            revTarget: formatRevenueDisplay(v.revTarget)
+                        };
+                    });
+                    periodConfigs = { ...periodConfigs, ...normalizedPeriods };
+                }
+                if (Array.isArray(payload.branches) && payload.branches.length > 0) {
+                    branchesData = payload.branches
+                        .map((b, idx) => {
+                            const targetSatpam = Number(b.targetSatpam) || 0;
+                            const targetTraining = Number(b.targetTraining) || 0;
+                            const satpam = Number(b.satpam) || 0;
+                            const training = Number(b.training) || 0;
+                            const target = Number(b.target) || (targetSatpam + targetTraining);
+                            const pctSatpam = Number.isFinite(Number(b.pctSatpam)) && b.pctSatpam !== ''
+                                ? Number(b.pctSatpam)
+                                : (targetSatpam > 0 ? Number(((satpam / targetSatpam) * 100).toFixed(1)) : 0);
+                            const pctTraining = Number.isFinite(Number(b.pctTraining)) && b.pctTraining !== ''
+                                ? Number(b.pctTraining)
+                                : (targetTraining > 0 ? Number(((training / targetTraining) * 100).toFixed(1)) : 0);
+                            const pct = Number.isFinite(Number(b.pct)) && b.pct !== ''
+                                ? Number(b.pct)
+                                : (target > 0 ? Number((((satpam + training) / target) * 100).toFixed(1)) : 0);
+
+                            const statusSatpam = String(b.statusSatpam || b.status || 'On Track').trim();
+                            const statusTraining = String(b.statusTraining || statusSatpam || 'On Track').trim();
+
+                            return {
+                                rank: Number(b.rank) || idx + 1,
+                                name: String(b.name || '').trim(),
+                                target,
+                                targetSatpam,
+                                targetTraining,
+                                satpam,
+                                training,
+                                pct,
+                                pctSatpam,
+                                pctTraining,
+                                statusSatpam,
+                                statusTraining,
+                                status: statusSatpam
+                            };
+                        })
+                        .filter(b => b.name);
+                }
+                if (Array.isArray(payload.proportions)) {
+                    proportionsData = payload.proportions;
+                }
+                if (Array.isArray(payload.users)) {
+                    remoteUsers = payload.users.filter(u => u && u.username && u.username.toLowerCase() !== 'admin');
+                }
+
+                populateBranchDropdown();
+                renderTopBottom5();
+                applyFilters();
+                document.getElementById('lastUpdatedLabel').textContent = 'Sheets Sync: ' + new Date().toLocaleTimeString('id-ID');
+                if (showFeedback) showToast('Data berhasil disinkronkan dari Google Sheets');
+                return true;
+            } catch (err) {
+                console.error('Google Sheets sync error:', err);
+                if (showFeedback) showToast('Gagal sync: ' + (err.message || 'Cek izin Web App (Anyone).'));
+                return false;
+            }
+        }
+
+        async function pushUserToGoogleSheets(action, userObj) {
+            const url = getSheetWebAppUrl();
+            if (!url) return;
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action, user: userObj })
+                });
+            } catch (err) {
+                console.error('Push user error:', err);
+            }
+        }
+
+        async function refreshDashboard() {
+            const icon = document.getElementById('refreshIcon');
+            icon.classList.add('animate-spin-once');
+            setTimeout(() => icon.classList.remove('animate-spin-once'), 650);
+
+            const synced = await syncFromGoogleSheets(false);
+            if (!synced) {
+                document.getElementById('lastUpdatedLabel').textContent = 'Updated: ' + new Date().toLocaleTimeString('id-ID');
+                applyFilters();
+                showToast('Data dashboard berhasil diperbarui');
+            }
+        }
+
+        // ==================== UI RENDERERS ====================
+        function populateBranchDropdown() {
+            const select = document.getElementById('branchFilter');
+            const permitted = getPermittedBranches();
+            select.innerHTML = '';
+            if (permitted.length > 1) {
+                const opt = document.createElement('option');
+                opt.value = 'ALL';
+                opt.textContent = permitted.length === branchesData.length ? 'All 35 Branches' : `All Permitted (${permitted.length})`;
+                select.appendChild(opt);
+            }
+            permitted.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = b.name;
+                opt.textContent = `${b.rank}. ${b.name}`;
+                select.appendChild(opt);
+            });
+        }
+
+        function renderTopBottom5() {
+            const permitted = getPermittedBranches();
+            const category = document.getElementById('categoryFilter')?.value || 'ALL';
+            const getMetricPct = (b) => {
+                if (category === 'SATPAM') return Number(b.pctSatpam ?? b.pct ?? 0);
+                if (category === 'TRAINING') return Number(b.pctTraining ?? b.pct ?? 0);
+                return Number(b.pct ?? 0);
+            };
+            const sorted = [...permitted].sort((a, b) => getMetricPct(b) - getMetricPct(a));
+            const top5 = sorted.slice(0, 5);
+            const bottom5 = sorted.length > 5 ? sorted.slice(-5).reverse() : [];
+
+            document.getElementById('top5Container').innerHTML = top5.map(b => {
+                const pct = getMetricPct(b);
+                return `
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="w-20 text-slate-300 font-medium truncate">${b.name}</span>
+                    <div class="flex-1 h-3 bg-slate-800 rounded-sm overflow-hidden">
+                        <div class="h-full progress-bar-emerald rounded-sm" style="width: ${Math.min(pct, 100)}%"></div>
+                    </div>
+                    <span class="w-11 text-right font-semibold text-emerald-400">${pct.toFixed(1)}%</span>
+                </div>
+            `;
+            }).join('');
+
+            document.getElementById('bottom5Container').innerHTML = bottom5.length ? bottom5.map(b => {
+                const pct = getMetricPct(b);
+                return `
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="w-20 text-slate-300 font-medium truncate">${b.name}</span>
+                    <div class="flex-1 h-3 bg-slate-800 rounded-sm overflow-hidden">
+                        <div class="h-full ${pct < 79 ? 'progress-bar-coral' : 'progress-bar-amber'} rounded-sm" style="width: ${Math.min(pct, 100)}%"></div>
+                    </div>
+                    <span class="w-11 text-right font-semibold ${pct < 79 ? 'text-red-400' : 'text-amber-400'}">${pct.toFixed(1)}%</span>
+                </div>
+            `;
+            }).join('') : `<div class="text-[11px] text-slate-500">Menampilkan ${permitted.length} cabang sesuai akses Anda.</div>`;
+        }
+
+        function getStatusBadgeClass(status) {
+            if (status === 'Target Achieved') return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+            if (status === 'On Track') return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+            if (status === 'At Risk') return 'bg-red-500/15 text-red-400 border-red-500/30';
+            return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('branchTableBody');
+            const category = document.getElementById('categoryFilter')?.value || 'ALL';
+            const totalPages = Math.max(1, Math.ceil(filteredBranches.length / pageSize));
+            if (currentPage > totalPages) currentPage = totalPages;
+            const start = (currentPage - 1) * pageSize;
+            const slice = filteredBranches.slice(start, start + pageSize);
+
+            const satpamDim = category === 'TRAINING' ? 'opacity-45' : '';
+            const trainingDim = category === 'SATPAM' ? 'opacity-45' : '';
+
+            tbody.innerHTML = slice.map((b, i) => {
+                const stSatpam = b.statusSatpam || b.status || 'On Track';
+                const stTraining = b.statusTraining || b.status || 'On Track';
+                return `
+                    <tr class="hover:bg-slate-800/50">
+                        <td class="py-2.5 px-2 text-slate-400">${start + i + 1}</td>
+                        <td class="py-2.5 px-2 font-semibold text-white">${b.name}</td>
+                        <td class="py-2.5 px-2 text-right text-slate-300 ${satpamDim}">${(b.targetSatpam || 0).toLocaleString()}</td>
+                        <td class="py-2.5 px-2 text-right text-slate-300 ${trainingDim}">${(b.targetTraining || 0).toLocaleString()}</td>
+                        <td class="py-2.5 px-2 text-right text-blue-300 ${satpamDim}">${b.satpam.toLocaleString()}</td>
+                        <td class="py-2.5 px-2 text-right text-purple-300 ${trainingDim}">${b.training.toLocaleString()}</td>
+                        <td class="py-2.5 px-2 text-right font-semibold text-emerald-400 ${satpamDim}">${(b.pctSatpam || 0).toFixed(1)}%</td>
+                        <td class="py-2.5 px-2 text-right font-semibold text-cyan-400 ${trainingDim}">${(b.pctTraining || 0).toFixed(1)}%</td>
+                        <td class="py-2.5 px-2 text-center ${satpamDim}"><span class="px-2 py-0.5 rounded-full text-[10px] border ${getStatusBadgeClass(stSatpam)}">${stSatpam}</span></td>
+                        <td class="py-2.5 px-2 text-center ${trainingDim}"><span class="px-2 py-0.5 rounded-full text-[10px] border ${getStatusBadgeClass(stTraining)}">${stTraining}</span></td>
+                        <td class="py-2.5 px-2 text-center text-slate-300">${b.rank}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('tableCountBadge').textContent = `${filteredBranches.length} Cabang`;
+            document.getElementById('paginationInfo').textContent = `Page ${currentPage} of ${totalPages}`;
+            document.getElementById('prevPageBtn').disabled = currentPage <= 1;
+            document.getElementById('nextPageBtn').disabled = currentPage >= totalPages;
+        }
+
+        function changePage(delta) {
+            currentPage += delta;
+            renderTable();
+        }
+
+        function initPeriodicChart(cfg, category) {
+            const canvas = document.getElementById('periodicChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+            if (periodicChartInstance) periodicChartInstance.destroy();
+
+            const datasets = [];
+            if (category === 'ALL' || category === 'SATPAM') {
+                datasets.push({
+                    type: 'bar', label: 'Pendidikan Satpam', data: cfg.satpamSeries,
+                    backgroundColor: '#3b82f6', borderRadius: 4, yAxisID: 'y', datalabels: { display: false }
+                });
+            }
+            if (category === 'ALL' || category === 'TRAINING') {
+                datasets.push({
+                    type: 'bar', label: 'Training Layanan', data: cfg.trainingSeries,
+                    backgroundColor: '#a855f7', borderRadius: 4, yAxisID: 'y', datalabels: { display: false }
+                });
+            }
+            datasets.push({
+                type: 'line', label: 'Cumulative Achievement %', data: cfg.cumPct,
+                borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 2.5,
+                tension: 0.3, yAxisID: 'y1',
+                datalabels: { align: 'top', color: '#fbbf24', font: { size: 10, weight: 'bold' }, formatter: v => v + '%' }
+            });
+
+            periodicChartInstance = new Chart(canvas, {
+                data: { labels: cfg.labels, datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+                    scales: {
+                        x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+                        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+                        y1: { position: 'right', min: 0, max: 110, ticks: { color: '#fbbf24', callback: v => v + '%' }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        function computeDoughnutData(period, branch, category, permitted) {
+            const labelEl = document.getElementById('doughnutScopeLabel');
+            if (labelEl) {
+                labelEl.textContent = `${period} • ${branch === 'ALL' ? 'All Cabang' : branch}`;
+            }
+
+            const scopeBranches = branch === 'ALL'
+                ? permitted
+                : permitted.filter(b => b.name === branch);
+            const cfg = periodConfigs?.[period];
+            const isFullScope = branch === 'ALL' && permitted.length === branchesData.length;
+
+            // 1. Ambil total Satpam & Training dari tab `proporsi` jika tersedia
+            let satpamTotal = 0;
+            let trainingTotal = 0;
+            let hasSheetProporsi = false;
+
+            if (Array.isArray(proportionsData) && proportionsData.length > 0) {
+                const matched = proportionsData.filter(p => {
+                    const periodOk = p.period === period || p.period === 'ALL';
+                    const branchOk = branch === 'ALL'
+                        ? (p.branch === 'ALL' || permitted.some(b => b.name === p.branch))
+                        : p.branch === branch;
+                    return periodOk && branchOk;
+                });
+                const rows = matched.length ? matched : proportionsData;
+
+                rows.forEach(r => {
+                    const prog = String(r.program || '').toLowerCase();
+                    const metaCat = PROGRAM_META[r.program]?.category;
+                    const val = Number(r.value) || 0;
+                    if (metaCat === 'SATPAM' || prog.includes('satpam') || prog.includes('gada')) {
+                        satpamTotal += val;
+                        hasSheetProporsi = true;
+                    } else if (metaCat === 'TRAINING' || prog.includes('training') || prog.includes('service') || prog.includes('hospitality')) {
+                        trainingTotal += val;
+                        hasSheetProporsi = true;
+                    }
+                });
+            }
+
+            // 2. Fallback ke data periode (jika all cabang) atau realisasi cabang terpilih
+            if (!hasSheetProporsi || (satpamTotal === 0 && trainingTotal === 0)) {
+                if (isFullScope && cfg) {
+                    satpamTotal = Number(cfg.satpam) || 0;
+                    trainingTotal = Number(cfg.training) || 0;
+                } else {
+                    const periodFactor = period === 'DEC' ? 0.1 : (period === 'Q4' ? 0.28 : 1);
+                    satpamTotal = scopeBranches.reduce((acc, b) => acc + (Number(b.satpam) || 0), 0) * periodFactor;
+                    trainingTotal = scopeBranches.reduce((acc, b) => acc + (Number(b.training) || 0), 0) * periodFactor;
+                }
+            }
+
+            const items = [];
+            if (category === 'ALL' || category === 'SATPAM') {
+                items.push({ label: 'Pendidikan Satpam', value: Math.max(0, satpamTotal), color: '#3b82f6' });
+            }
+            if (category === 'ALL' || category === 'TRAINING') {
+                items.push({ label: 'Training Layanan', value: Math.max(0, trainingTotal), color: '#a855f7' });
+            }
+
+            const sum = items.reduce((acc, x) => acc + x.value, 0);
+            if (sum <= 0) {
+                return {
+                    labels: ['Pendidikan Satpam', 'Training Layanan'],
+                    values: [60, 40],
+                    colors: ['#3b82f6', '#a855f7']
+                };
+            }
+
+            return {
+                labels: items.map(x => x.label),
+                values: items.map(x => Number(((x.value / sum) * 100).toFixed(1))),
+                colors: items.map(x => x.color)
+            };
+        }
+
+        function initDoughnutChart(period = 'YTD', branch = 'ALL', category = 'ALL', permitted = branchesData) {
+            const canvas = document.getElementById('doughnutChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+            if (doughnutChartInstance) doughnutChartInstance.destroy();
+
+            const { labels, values, colors } = computeDoughnutData(period, branch, category, permitted);
+
+            doughnutChartInstance = new Chart(canvas, {
+                type: 'doughnut',
+                data: {
+                    labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: colors,
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, cutout: '60%',
+                    plugins: {
+                        legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 12 } },
+                        datalabels: { color: '#fff', font: { weight: 'bold', size: 11 }, formatter: v => v + '%' }
+                    }
+                }
+            });
+        }
+
+        function applyFilters() {
+            const period = document.getElementById('periodFilter').value;
+            const branch = document.getElementById('branchFilter').value;
+            const category = document.getElementById('categoryFilter').value;
+            const cfg = periodConfigs[period];
+            const permitted = getPermittedBranches();
+            const isFull = permitted.length === branchesData.length;
+
+            const satpamCard = document.getElementById('kpiSatpamVal').closest('.card-surface');
+            const trainingCard = document.getElementById('kpiTrainingVal').closest('.card-surface');
+            satpamCard.classList.toggle('opacity-50', category === 'TRAINING');
+            trainingCard.classList.toggle('opacity-50', category === 'SATPAM');
+            satpamCard.classList.toggle('ring-1', category === 'SATPAM');
+            satpamCard.classList.toggle('ring-blue-500/60', category === 'SATPAM');
+            trainingCard.classList.toggle('ring-1', category === 'TRAINING');
+            trainingCard.classList.toggle('ring-purple-500/60', category === 'TRAINING');
+
+            if (branch === 'ALL' && isFull) {
+                const s = permitted.reduce((a, b) => a + (Number(b.satpam) || 0), 0);
+                const t = permitted.reduce((a, b) => a + (Number(b.training) || 0), 0);
+                const ts = permitted.reduce((a, b) => a + (Number(b.targetSatpam) || 0), 0);
+                const tt = permitted.reduce((a, b) => a + (Number(b.targetTraining) || 0), 0);
+                const satpamPct = ts > 0 ? (s / ts) * 100 : normalizePctDisplay(cfg.satpamPct);
+                const trainingPct = tt > 0 ? (t / tt) * 100 : normalizePctDisplay(cfg.trainingPct);
+
+                const totalReal = s + t;
+                const totalTgt = ts + tt;
+                const totalPct = totalTgt > 0 ? (totalReal / totalTgt) * 100 : 0;
+
+                document.getElementById('kpiSatpamVal').textContent = formatShortNumber(s);
+                document.getElementById('kpiSatpamTarget').textContent = `Target: ${formatShortNumber(ts)} (${satpamPct.toFixed(1)}% Achieved)`;
+                document.getElementById('kpiTrainingVal').textContent = formatShortNumber(t);
+                document.getElementById('kpiTrainingTarget').textContent = `Target: ${formatShortNumber(tt)} (${trainingPct.toFixed(1)}% Achieved)`;
+                document.getElementById('kpiRevenueVal').textContent = formatShortNumber(totalReal);
+                document.getElementById('kpiRevenueTarget').textContent = `Target: ${formatShortNumber(totalTgt)} (${totalPct.toFixed(1)}% Achieved)`;
+                document.getElementById('kpiBranchVal').textContent = String(permitted.length);
+
+                const totalBadge = document.getElementById('kpiTotalStatusBadge');
+                const statusLabel = totalPct >= 100 ? 'Target Achieved' : (totalPct >= 89 ? 'On Track' : (totalPct >= 80 ? 'Needs Review' : 'At Risk'));
+                document.getElementById('kpiCsatVal').textContent = `${totalPct.toFixed(1)}%`;
+                document.getElementById('kpiTotalTargetSub').textContent = `Satpam + Training (${formatShortNumber(totalReal)} / ${formatShortNumber(totalTgt)})`;
+                if (totalBadge) {
+                    totalBadge.textContent = statusLabel;
+                    totalBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadgeClass(statusLabel)}`;
+                }
+                filteredBranches = [...permitted];
+            } else if (branch === 'ALL') {
+                const s = permitted.reduce((a, b) => a + b.satpam, 0);
+                const t = permitted.reduce((a, b) => a + b.training, 0);
+                const ts = permitted.reduce((a, b) => a + (b.targetSatpam || 0), 0);
+                const tt = permitted.reduce((a, b) => a + (b.targetTraining || 0), 0);
+                const sp = ts > 0 ? ((s / ts) * 100).toFixed(1) : '0.0';
+                const tp = tt > 0 ? ((t / tt) * 100).toFixed(1) : '0.0';
+
+                const totalReal = s + t;
+                const totalTgt = ts + tt;
+                const totalPct = totalTgt > 0 ? (totalReal / totalTgt) * 100 : 0;
+
+                document.getElementById('kpiSatpamVal').textContent = formatShortNumber(s);
+                document.getElementById('kpiSatpamTarget').textContent = `Target: ${formatShortNumber(ts)} (${sp}% Achieved)`;
+                document.getElementById('kpiTrainingVal').textContent = formatShortNumber(t);
+                document.getElementById('kpiTrainingTarget').textContent = `Target: ${formatShortNumber(tt)} (${tp}% Achieved)`;
+                document.getElementById('kpiRevenueVal').textContent = formatShortNumber(totalReal);
+                document.getElementById('kpiRevenueTarget').textContent = `Target: ${formatShortNumber(totalTgt)} (${totalPct.toFixed(1)}% Achieved)`;
+                document.getElementById('kpiBranchVal').textContent = String(permitted.length);
+
+                const totalBadge = document.getElementById('kpiTotalStatusBadge');
+                const statusLabel = totalPct >= 100 ? 'Target Achieved' : (totalPct >= 89 ? 'On Track' : (totalPct >= 80 ? 'Needs Review' : 'At Risk'));
+                document.getElementById('kpiCsatVal').textContent = `${totalPct.toFixed(1)}%`;
+                document.getElementById('kpiTotalTargetSub').textContent = `Satpam + Training (${formatShortNumber(totalReal)} / ${formatShortNumber(totalTgt)})`;
+                if (totalBadge) {
+                    totalBadge.textContent = statusLabel;
+                    totalBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadgeClass(statusLabel)}`;
+                }
+                filteredBranches = [...permitted];
+            } else {
+                const b = permitted.find(x => x.name === branch);
+                if (b) {
+                    const sp = (b.pctSatpam || 0).toFixed(1);
+                    const tp = (b.pctTraining || 0).toFixed(1);
+                    const totalReal = (Number(b.satpam) || 0) + (Number(b.training) || 0);
+                    const totalTgt = (Number(b.targetSatpam) || 0) + (Number(b.targetTraining) || 0);
+                    const totalPct = totalTgt > 0 ? (totalReal / totalTgt) * 100 : (Number(b.pct) || 0);
+
+                    document.getElementById('kpiSatpamVal').textContent = formatShortNumber(b.satpam);
+                    document.getElementById('kpiSatpamTarget').textContent = `Target: ${formatShortNumber(b.targetSatpam || 0)} (${sp}% Achieved)`;
+                    document.getElementById('kpiTrainingVal').textContent = formatShortNumber(b.training);
+                    document.getElementById('kpiTrainingTarget').textContent = `Target: ${formatShortNumber(b.targetTraining || 0)} (${tp}% Achieved)`;
+                    document.getElementById('kpiRevenueVal').textContent = formatShortNumber(totalReal);
+                    document.getElementById('kpiRevenueTarget').textContent = `Target: ${formatShortNumber(totalTgt)} (${totalPct.toFixed(1)}% Achieved)`;
+                    document.getElementById('kpiBranchVal').textContent = '1';
+
+                    const totalBadge = document.getElementById('kpiTotalStatusBadge');
+                    const statusLabel = totalPct >= 100 ? 'Target Achieved' : (totalPct >= 89 ? 'On Track' : (totalPct >= 80 ? 'Needs Review' : 'At Risk'));
+                    document.getElementById('kpiCsatVal').textContent = `${totalPct.toFixed(1)}%`;
+                    document.getElementById('kpiTotalTargetSub').textContent = `Satpam + Training (${formatShortNumber(totalReal)} / ${formatShortNumber(totalTgt)})`;
+                    if (totalBadge) {
+                        totalBadge.textContent = statusLabel;
+                        totalBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadgeClass(statusLabel)}`;
+                    }
+                    filteredBranches = [b];
+                }
+            }
+            currentPage = 1;
+            renderTopBottom5();
+            renderTable();
+            initPeriodicChart(cfg, category);
+            initDoughnutChart(period, branch, category, permitted);
+        }
+
+        function exportCSV() {
+            if (!currentUser || !currentUser.canExport) {
+                showToast('Anda tidak memiliki izin export data.');
+                return;
+            }
+            const headers = [
+                'No', 'Cabang', 'Target Total', 'Target Satpam', 'Target Training',
+                'Realisasi Satpam', 'Realisasi Training', 'Capaian Total (%)',
+                'Capaian Satpam (%)', 'Capaian Training (%)', 'Status Satpam', 'Status Training', 'Rank'
+            ];
+            const rows = filteredBranches.map((b, i) => [
+                i + 1,
+                `"${b.name}"`,
+                b.target,
+                b.targetSatpam || 0,
+                b.targetTraining || 0,
+                b.satpam,
+                b.training,
+                b.pct,
+                b.pctSatpam || 0,
+                b.pctTraining || 0,
+                `"${b.statusSatpam || b.status || ''}"`,
+                `"${b.statusTraining || b.status || ''}"`,
+                b.rank
+            ]);
+            const csv = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const a = document.createElement('a');
+            a.href = encodeURI(csv);
+            a.download = `PKSS_Dashboard_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            showToast('Data berhasil diekspor ke CSV');
+        }
+
+        // ==================== USER MODAL ====================
+        function openUserModal() {
+            if (!currentUser || currentUser.role !== 'MASTER_ADMIN') return;
+            document.getElementById('branchCheckboxesGrid').innerHTML = branchesData.map(b => `
+                <label class="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer truncate">
+                    <input type="checkbox" name="userBranchCheck" value="${b.name}" class="rounded border-slate-600 bg-slate-800 text-blue-600">
+                    <span class="truncate">${b.name}</span>
+                </label>
+            `).join('');
+            renderUsersTable();
+            document.getElementById('userModal').classList.remove('hidden');
+        }
+
+        function closeUserModal() {
+            document.getElementById('userModal').classList.add('hidden');
+            resetUserForm();
+        }
+
+        function toggleBranchPicker() {
+            document.getElementById('specificBranchesBox').classList.toggle('hidden', document.getElementById('formBranchScope').value !== 'SPECIFIC');
+        }
+
+        function resetUserForm() {
+            document.getElementById('userForm').reset();
+            document.getElementById('editingUsername').value = '';
+            document.getElementById('formUsername').disabled = false;
+            document.getElementById('userFormTitle').textContent = 'Tambah Pengguna Terbatas Baru';
+            document.getElementById('cancelEditUserBtn').classList.add('hidden');
+            document.getElementById('specificBranchesBox').classList.add('hidden');
+        }
+
+        function saveUser(e) {
+            e.preventDefault();
+            const editingKey = document.getElementById('editingUsername').value;
+            const fullName = document.getElementById('formFullName').value.trim();
+            const username = document.getElementById('formUsername').value.trim();
+            const password = document.getElementById('formPassword').value;
+            const branchScope = document.getElementById('formBranchScope').value;
+            const category = document.getElementById('formCategoryScope').value;
+            const canViewRevenue = document.getElementById('formCanViewRevenue').checked;
+            const canExport = document.getElementById('formCanExport').checked;
+
+            let branches = 'ALL';
+            if (branchScope === 'SPECIFIC') {
+                const checked = Array.from(document.querySelectorAll('input[name="userBranchCheck"]:checked')).map(c => c.value);
+                if (!checked.length) return showToast('Pilih minimal 1 cabang!');
+                branches = checked;
+            }
+
+            const users = loadUsers();
+            if (editingKey) {
+                const idx = users.findIndex(u => u.username === editingKey);
+                if (idx > -1) users[idx] = { ...users[idx], fullName, password, branches, category, canViewRevenue, canExport };
+            } else {
+                if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) return showToast('Username sudah terdaftar!');
+                users.push({ username, password, fullName, role: 'LIMITED_USER', branches, category, canViewRevenue, canExport });
+            }
+            saveUsersToStorage(users);
+            const savedUser = users.find(u => u.username === username);
+            if (savedUser) pushUserToGoogleSheets(editingKey ? 'UPDATE_USER' : 'ADD_USER', savedUser);
+            resetUserForm();
+            renderUsersTable();
+            showToast('Pengguna berhasil disimpan');
+        }
+
+        function deleteUser(username) {
+            saveUsersToStorage(loadUsers().filter(u => u.username !== username));
+            remoteUsers = remoteUsers.filter(u => u.username !== username);
+            pushUserToGoogleSheets('DELETE_USER', { username });
+            renderUsersTable();
+            showToast(`Akun "${username}" dihapus`);
+        }
+
+        function renderUsersTable() {
+            document.getElementById('usersTableBody').innerHTML = loadUsers().map(u => {
+                const isAdmin = u.role === 'MASTER_ADMIN';
+                return `
+                    <tr class="hover:bg-slate-800/60">
+                        <td class="py-2.5 px-3"><div class="font-semibold text-white">${u.fullName}</div><div class="text-[10px] text-slate-400">@${u.username}</div></td>
+                        <td class="py-2.5 px-3">${isAdmin ? 'Master Admin' : 'User Terbatas'}</td>
+                        <td class="py-2.5 px-3">${u.branches === 'ALL' ? 'Semua (35)' : u.branches.length + ' Cabang'}</td>
+                        <td class="py-2.5 px-3">${u.category}</td>
+                        <td class="py-2.5 px-3">Rev: ${u.canViewRevenue ? 'Ya' : 'Tidak'} | Exp: ${u.canExport ? 'Ya' : 'Tidak'}</td>
+                        <td class="py-2.5 px-3 text-right">${isAdmin ? '<span class="text-slate-500 italic">Terkunci</span>' : `<button onclick="deleteUser('${u.username}')" class="text-red-400 hover:underline">Hapus</button>`}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ==================== INIT ====================
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (getSheetWebAppUrl()) {
+                await syncFromGoogleSheets(false);
+            }
+            try {
+                const sessionRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+                if (sessionRaw) {
+                    const session = JSON.parse(sessionRaw);
+                    const found = loadUsers().find(u => u.username === session.username);
+                    if (found) {
+                        currentUser = found;
+                        enterDashboard();
+                        return;
+                    }
+                }
+            } catch (e) {}
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('dashboardApp').classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
