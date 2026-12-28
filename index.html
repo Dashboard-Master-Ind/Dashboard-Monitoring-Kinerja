@@ -903,11 +903,14 @@
                         .filter(b => b.name);
 
                     sioRegistry = { ...sheetSioRegistry };
+                    const sioMatches = branchesData.filter(b => b.hasSioSatpam);
                     window.lastSyncStatus = {
                         ok: true,
                         totalBranches: branchesData.length,
-                        sioCount: branchesData.filter(b => b.hasSioSatpam).length,
-                        sample: branchesData[0] || null
+                        sioCount: sioMatches.length,
+                        sioNames: sioMatches.map(b => b.name),
+                        sample: branchesData[0] || null,
+                        rawSample: payload.branches[0] || null
                     };
                 }
 
