@@ -804,6 +804,15 @@
 
                 if (Array.isArray(payload.branches) && payload.branches.length > 0) {
                     const sheetSioRegistry = {};
+                    const firstRaw = payload.branches[0] || {};
+                    const hasAnySioField = (
+                        'sio' in firstRaw ||
+                        'SIO' in firstRaw ||
+                        'sioColL' in firstRaw ||
+                        'sioNormalized' in firstRaw ||
+                        'hasSioSatpam' in firstRaw ||
+                        'hasSio' in firstRaw
+                    );
                     const parseSioBoolean = (val) => {
                         if (val === true || val === 1) return true;
                         if (val === false || val === 0) return false;
@@ -907,6 +916,7 @@
                     window.lastSyncStatus = {
                         ok: true,
                         sourceUrl: url,
+                        hasAnySioField,
                         totalBranches: branchesData.length,
                         sioCount: effectiveSioMatches.length,
                         sioNames: effectiveSioMatches.map(b => b.name),
@@ -914,77 +924,75 @@
                         rawSample: payload.branches[0] || null
                     };
                     window.sioBranchesDebug = effectiveSioMatches;
+                    if (!hasAnySioField && showFeedback) {
+                        showToast('Web App belum mengirim kolom SIO. Cek URL /exec di menu Sheets Sync.');
+                    }
                 }
 
                 if (Array.isArray(payload.proportions)) {
                     proportionsData = payload.proportions;
                 }
-
                 if (Array.isArray(payload.users)) {
-                    remoteUsers = payload.users.filter(u => u && u.username && String(u.username).toLowerCase() !== 'admin');
+                    remoteUsers = payload.users;
+                }
+
+                const lastUpdatedEl = document.getElementById('lastUpdatedLabel');
+                if (lastUpdatedEl) {
+                    const now = new Date();
+                    lastUpdatedEl.textContent = `Updated: ${now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`;
                 }
 
                 updateSioBadge();
-                document.getElementById('lastUpdatedLabel').textContent = `Updated: ${new Date().toLocaleTimeString('id-ID')}`;
                 if (currentUser) {
                     populateBranchDropdown();
                     applyFilters();
                 }
-                if (showFeedback) showToast('Data berhasil disinkronkan dari Google Sheets');
+                if (showFeedback) {
+                    showToast(`Sinkronisasi berhasil (${branchesData.length} cabang, ${branchesData.filter(b => b.hasSioSatpam).length} ber-SIO)`);
+                }
                 return true;
             } catch (err) {
-                console.warn('Google Sheets sync failed:', err);
-                window.lastSyncStatus = { ok: false, error: err.message };
-                if (showFeedback) showToast(`Gagal sync Google Sheets: ${err.message}`);
+                console.warn('Sync Google Sheets gagal:', err);
+                window.lastSyncStatus = {
+                    ok: false,
+                    sourceUrl: url,
+                    error: err && err.message ? err.message : String(err)
+                };
+                if (showFeedback) {
+                    showToast('Gagal sync Google Sheets: ' + (err && err.message ? err.message : 'Timeout/Koneksi'));
+                }
                 return false;
             } finally {
                 clearTimeout(timeoutId);
             }
         }
 
+        // ==================== SIO PELATIHAN HELPERS ====================
         function getSioBranchesForUser() {
             const permitted = getPermittedBranches();
             return permitted.filter(b => {
-                const rawSio = String(b.sio ?? sioRegistry[b.name]?.validUntil ?? '')
-                    .replace(/\u00A0/g, ' ')
-                    .trim()
-                    .toLowerCase();
-
-                if (rawSio) {
-                    if (rawSio.startsWith('tidak ada') || rawSio.startsWith('belum') || rawSio === '-') return false;
-                    return (
-                        rawSio === 'ada' ||
-                        rawSio.startsWith('ada ') ||
-                        rawSio.startsWith('ada(') ||
-                        rawSio.startsWith('ada-') ||
-                        rawSio.includes('sio') ||
-                        ['ya', 'yes', 'true', '1', 'aktif', 'valid', 'terbit', 'izin'].includes(rawSio)
-                    );
-                }
-
-                if (typeof b.hasSioSatpam === 'boolean') {
-                    return b.hasSioSatpam;
-                }
+                if (b.hasSioSatpam === true) return true;
                 const reg = sioRegistry[b.name];
-                if (reg && typeof reg.hasSio === 'boolean') {
-                    return reg.hasSio;
-                }
-                return false;
+                if (reg && reg.hasSio === true) return true;
+                const txt = String(b.sio || '').trim().toLowerCase();
+                return txt === 'ada' || txt.startsWith('ada ') || txt.startsWith('ada(');
             });
         }
 
         function updateSioBadge() {
             const badge = document.getElementById('sioCountBadge');
             if (!badge) return;
-            badge.textContent = String(getSioBranchesForUser().length);
+            const list = getSioBranchesForUser();
+            badge.textContent = String(list.length);
         }
 
-        function toggleSioModal(event) {
-            if (event) event.stopPropagation();
+        function toggleSioModal(e) {
+            if (e) e.stopPropagation();
             const modal = document.getElementById('sioModal');
-            const isHidden = modal.classList.contains('hidden');
-            if (isHidden) {
-                document.getElementById('sioSearchInput').value = '';
+            if (!modal) return;
+            if (modal.classList.contains('hidden')) {
+                const search = document.getElementById('sioSearchInput');
+                if (search) search.value = '';
                 renderSioList();
                 modal.classList.remove('hidden');
             } else {
@@ -993,180 +1001,161 @@
         }
 
         function closeSioModal() {
-            document.getElementById('sioModal').classList.add('hidden');
+            const modal = document.getElementById('sioModal');
+            if (modal) modal.classList.add('hidden');
         }
 
-        function handleSioBackdropClick(event) {
-            if (event.target && event.target.id === 'sioModal') {
+        function handleSioBackdropClick(e) {
+            if (e.target && e.target.id === 'sioModal') {
                 closeSioModal();
             }
         }
 
-        function renderSioList() {
-            const query = (document.getElementById('sioSearchInput')?.value || '').trim().toLowerCase();
-            const sioBranches = getSioBranchesForUser();
-            const filtered = sioBranches.filter(b => {
-                const info = sioRegistry[b.name] || {};
-                const hay = `${b.name} ${info.noSio || ''} ${info.validUntil || ''}`.toLowerCase();
-                return !query || hay.includes(query);
-            });
+        function selectBranchFromSio(branchName) {
+            const sel = document.getElementById('branchFilter');
+            if (sel) {
+                sel.value = branchName;
+                applyFilters();
+            }
+            closeSioModal();
+            showToast(`Filter cabang: ${branchName}`);
+        }
 
+        function resetBranchFilterFromSio() {
+            const sel = document.getElementById('branchFilter');
+            if (sel) {
+                sel.value = 'ALL';
+                applyFilters();
+            }
+            closeSioModal();
+            showToast('Menampilkan semua cabang');
+        }
+
+        function renderSioList() {
+            const container = document.getElementById('sioBranchList');
             const summary = document.getElementById('sioSummaryBar');
+            const searchVal = (document.getElementById('sioSearchInput')?.value || '').trim().toLowerCase();
+            if (!container) return;
+
+            const allSio = getSioBranchesForUser();
+            const filtered = searchVal
+                ? allSio.filter(b => {
+                    const reg = sioRegistry[b.name] || {};
+                    return b.name.toLowerCase().includes(searchVal) ||
+                           String(reg.noSio || '').toLowerCase().includes(searchVal) ||
+                           String(b.sio || '').toLowerCase().includes(searchVal);
+                })
+                : allSio;
+
             if (summary) {
-                summary.textContent = `Menampilkan ${filtered.length} dari ${sioBranches.length} cabang ber-SIO Pendidikan Satpam (sesuai hak akses Anda).`;
+                summary.textContent = `Menampilkan ${filtered.length} dari ${allSio.length} cabang ber-SIO Pendidikan Satpam (sesuai hak akses Anda).`;
             }
 
-            const listEl = document.getElementById('sioBranchList');
-            if (!listEl) return;
-
             if (!filtered.length) {
-                listEl.innerHTML = `<div class="col-span-full text-center py-6 text-xs text-slate-400 bg-[#0f172a]/70 rounded-xl border border-slate-800">Tidak ada cabang ber-SIO yang cocok dengan pencarian.</div>`;
+                container.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-8 border border-slate-700/70 rounded-xl">Tidak ada cabang ber-SIO yang cocok dengan pencarian.</div>`;
                 return;
             }
 
-            listEl.innerHTML = filtered.map(b => {
-                const info = sioRegistry[b.name] || { noSio: 'SIO-SATPAM', validUntil: 'Aktif' };
-                const detailText = b.sio && b.sio !== info.noSio
-                    ? `Keterangan L: ${b.sio}`
-                    : `${info.noSio} • Kolom L: Aktif`;
+            container.innerHTML = filtered.map(b => {
+                const reg = sioRegistry[b.name] || {};
+                const noSio = reg.noSio || 'SIO-SATPAM';
                 return `
                     <button type="button" onclick="selectBranchFromSio('${b.name.replace(/'/g, "\\'")}')"
-                        class="text-left p-3 rounded-xl bg-[#0f172a]/85 hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/60 transition-all flex items-center justify-between gap-3 cursor-pointer">
-                        <div class="min-w-0">
-                            <div class="text-xs font-semibold text-white truncate">${b.rank}. ${b.name}</div>
-                            <div class="text-[10px] text-slate-400 mt-0.5 truncate">${detailText}</div>
+                        class="text-left p-3 rounded-xl bg-[#0f172a]/90 hover:bg-slate-800 border border-slate-700 hover:border-emerald-500/50 transition-colors cursor-pointer">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-white">${b.name}</span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-semibold">Ada SIO</span>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold shrink-0">
-                            Izin Satpam
-                        </span>
+                        <div class="text-[11px] text-slate-400 mt-1">${noSio} • Satpam: ${formatShortNumber(b.satpam)}</div>
                     </button>
                 `;
             }).join('');
         }
 
-        function selectBranchFromSio(branchName) {
-            const branchSelect = document.getElementById('branchFilter');
-            const categorySelect = document.getElementById('categoryFilter');
-            if (branchSelect && Array.from(branchSelect.options).some(o => o.value === branchName)) {
-                branchSelect.value = branchName;
-            }
-            if (categorySelect) {
-                categorySelect.value = 'SATPAM';
-            }
-            closeSioModal();
-            applyFilters();
-            showToast(`Filter diarahkan ke ${branchName} (Pendidikan Satpam)`);
+        // ==================== UI & CHART HELPERS ====================
+        function getStatusBadgeClass(status) {
+            const s = String(status || '').toLowerCase();
+            if (s.includes('achieved') || s.includes('target')) return 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400';
+            if (s.includes('track')) return 'bg-blue-500/15 border-blue-500/30 text-blue-400';
+            if (s.includes('review')) return 'bg-amber-500/15 border-amber-500/30 text-amber-400';
+            return 'bg-red-500/15 border-red-500/30 text-red-400';
         }
 
-        function resetBranchFilterFromSio() {
-            const branchSelect = document.getElementById('branchFilter');
-            if (branchSelect && Array.from(branchSelect.options).some(o => o.value === 'ALL')) {
-                branchSelect.value = 'ALL';
-            }
-            closeSioModal();
-            applyFilters();
-        }
-
-        // ==================== UI RENDERERS ====================
         function populateBranchDropdown() {
-            const select = document.getElementById('branchFilter');
+            const sel = document.getElementById('branchFilter');
+            if (!sel) return;
+            const prev = sel.value;
             const permitted = getPermittedBranches();
-            select.innerHTML = '';
-            if (permitted.length > 1) {
-                const opt = document.createElement('option');
-                opt.value = 'ALL';
-                opt.textContent = permitted.length === branchesData.length ? 'All 35 Branches' : `All Permitted (${permitted.length})`;
-                select.appendChild(opt);
+            sel.innerHTML = `<option value="ALL">All ${permitted.length} Branches</option>` +
+                permitted.map(b => `<option value="${b.name}">${b.name}</option>`).join('');
+            if (prev && (prev === 'ALL' || permitted.some(b => b.name === prev))) {
+                sel.value = prev;
             }
-            permitted.forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.name;
-                opt.textContent = `${b.rank}. ${b.name}`;
-                select.appendChild(opt);
-            });
         }
 
         function renderTopBottom5() {
-            const permitted = getPermittedBranches();
-            const category = document.getElementById('categoryFilter')?.value || 'ALL';
-            const getMetricPct = (b) => {
-                if (category === 'SATPAM') return Number(b.pctSatpam ?? b.pct ?? 0);
-                if (category === 'TRAINING') return Number(b.pctTraining ?? b.pct ?? 0);
-                return Number(b.pct ?? 0);
-            };
-            const sorted = [...permitted].sort((a, b) => getMetricPct(b) - getMetricPct(a));
+            const topEl = document.getElementById('top5Container');
+            const botEl = document.getElementById('bottom5Container');
+            if (!topEl || !botEl) return;
+            const sorted = [...getPermittedBranches()].sort((a, b) => (Number(b.pct) || 0) - (Number(a.pct) || 0));
             const top5 = sorted.slice(0, 5);
-            const bottom5 = sorted.length > 5 ? sorted.slice(-5).reverse() : [];
+            const bottom5 = [...sorted].reverse().slice(0, 5);
 
-            document.getElementById('top5Container').innerHTML = top5.map(b => {
-                const pct = getMetricPct(b);
+            const renderItem = (b, isTop) => {
+                const pct = Number(b.pct) || 0;
+                const width = Math.max(0, Math.min(100, pct));
+                const barClass = isTop ? 'progress-bar-emerald' : (pct >= 80 ? 'progress-bar-amber' : 'progress-bar-coral');
                 return `
-                <div class="flex items-center gap-3 text-xs">
-                    <span class="w-20 text-slate-300 font-medium truncate">${b.name}</span>
-                    <div class="flex-1 h-3 bg-slate-800 rounded-sm overflow-hidden">
-                        <div class="h-full progress-bar-emerald rounded-sm" style="width: ${Math.min(pct, 100)}%"></div>
+                    <div class="space-y-1">
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span class="text-slate-200 font-medium truncate">${b.name}</span>
+                            <span class="text-slate-300 font-semibold">${pct.toFixed(1)}%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div class="h-full ${barClass} rounded-full" style="width:${width}%"></div>
+                        </div>
                     </div>
-                    <span class="w-11 text-right font-semibold text-emerald-400">${pct.toFixed(1)}%</span>
-                </div>
-            `;
-            }).join('');
+                `;
+            };
 
-            document.getElementById('bottom5Container').innerHTML = bottom5.length ? bottom5.map(b => {
-                const pct = getMetricPct(b);
-                return `
-                <div class="flex items-center gap-3 text-xs">
-                    <span class="w-20 text-slate-300 font-medium truncate">${b.name}</span>
-                    <div class="flex-1 h-3 bg-slate-800 rounded-sm overflow-hidden">
-                        <div class="h-full ${pct < 79 ? 'progress-bar-coral' : 'progress-bar-amber'} rounded-sm" style="width: ${Math.min(pct, 100)}%"></div>
-                    </div>
-                    <span class="w-11 text-right font-semibold ${pct < 79 ? 'text-red-400' : 'text-amber-400'}">${pct.toFixed(1)}%</span>
-                </div>
-            `;
-            }).join('') : `<div class="text-[11px] text-slate-500">Menampilkan ${permitted.length} cabang sesuai akses Anda.</div>`;
-        }
-
-        function getStatusBadgeClass(status) {
-            if (status === 'Target Achieved') return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
-            if (status === 'On Track') return 'bg-blue-500/15 text-blue-400 border-blue-500/30';
-            if (status === 'At Risk') return 'bg-red-500/15 text-red-400 border-red-500/30';
-            return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+            topEl.innerHTML = top5.map(b => renderItem(b, true)).join('') || '<div class="text-xs text-slate-500">Tidak ada data</div>';
+            botEl.innerHTML = bottom5.map(b => renderItem(b, false)).join('') || '<div class="text-xs text-slate-500">Tidak ada data</div>';
         }
 
         function renderTable() {
             const tbody = document.getElementById('branchTableBody');
-            const category = document.getElementById('categoryFilter')?.value || 'ALL';
-            const totalPages = Math.max(1, Math.ceil(filteredBranches.length / pageSize));
+            const countBadge = document.getElementById('tableCountBadge');
+            const pageInfo = document.getElementById('paginationInfo');
+            const prevBtn = document.getElementById('prevPageBtn');
+            const nextBtn = document.getElementById('nextPageBtn');
+            if (!tbody) return;
+
+            const total = filteredBranches.length;
+            const totalPages = Math.max(1, Math.ceil(total / pageSize));
             if (currentPage > totalPages) currentPage = totalPages;
             const start = (currentPage - 1) * pageSize;
             const slice = filteredBranches.slice(start, start + pageSize);
 
-            const satpamDim = category === 'TRAINING' ? 'opacity-45' : '';
-            const trainingDim = category === 'SATPAM' ? 'opacity-45' : '';
+            if (countBadge) countBadge.textContent = `${total} Cabang`;
+            if (pageInfo) pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+            if (prevBtn) prevBtn.disabled = currentPage <= 1;
+            if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
 
-            tbody.innerHTML = slice.map((b, i) => {
-                const stSatpam = b.statusSatpam || b.status || 'On Track';
-                const stTraining = b.statusTraining || b.status || 'On Track';
-                return `
-                    <tr class="hover:bg-slate-800/50">
-                        <td class="py-2.5 px-2 text-slate-400">${start + i + 1}</td>
-                        <td class="py-2.5 px-2 font-semibold text-white">${b.name}</td>
-                        <td class="py-2.5 px-2 text-right text-slate-300 ${satpamDim}">${(b.targetSatpam || 0).toLocaleString()}</td>
-                        <td class="py-2.5 px-2 text-right text-slate-300 ${trainingDim}">${(b.targetTraining || 0).toLocaleString()}</td>
-                        <td class="py-2.5 px-2 text-right text-blue-300 ${satpamDim}">${b.satpam.toLocaleString()}</td>
-                        <td class="py-2.5 px-2 text-right text-purple-300 ${trainingDim}">${b.training.toLocaleString()}</td>
-                        <td class="py-2.5 px-2 text-right font-semibold text-emerald-400 ${satpamDim}">${(b.pctSatpam || 0).toFixed(1)}%</td>
-                        <td class="py-2.5 px-2 text-right font-semibold text-cyan-400 ${trainingDim}">${(b.pctTraining || 0).toFixed(1)}%</td>
-                        <td class="py-2.5 px-2 text-center ${satpamDim}"><span class="px-2 py-0.5 rounded-full text-[10px] border ${getStatusBadgeClass(stSatpam)}">${stSatpam}</span></td>
-                        <td class="py-2.5 px-2 text-center ${trainingDim}"><span class="px-2 py-0.5 rounded-full text-[10px] border ${getStatusBadgeClass(stTraining)}">${stTraining}</span></td>
-                        <td class="py-2.5 px-2 text-center text-slate-300">${b.rank}</td>
-                    </tr>
-                `;
-            }).join('');
-
-            document.getElementById('tableCountBadge').textContent = `${filteredBranches.length} Cabang`;
-            document.getElementById('paginationInfo').textContent = `Page ${currentPage} of ${totalPages}`;
-            document.getElementById('prevPageBtn').disabled = currentPage <= 1;
-            document.getElementById('nextPageBtn').disabled = currentPage >= totalPages;
+            tbody.innerHTML = slice.map((b, i) => `
+                <tr class="hover:bg-slate-800/50 transition-colors">
+                    <td class="py-2.5 px-2 text-slate-400">${start + i + 1}</td>
+                    <td class="py-2.5 px-2 font-semibold text-white whitespace-nowrap">${b.name}${b.hasSioSatpam ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-semibold">SIO</span>' : ''}</td>
+                    <td class="py-2.5 px-2 text-right text-slate-300">${formatShortNumber(b.targetSatpam || 0)}</td>
+                    <td class="py-2.5 px-2 text-right text-slate-300">${formatShortNumber(b.targetTraining || 0)}</td>
+                    <td class="py-2.5 px-2 text-right text-white font-medium">${formatShortNumber(b.satpam)}</td>
+                    <td class="py-2.5 px-2 text-right text-white font-medium">${formatShortNumber(b.training)}</td>
+                    <td class="py-2.5 px-2 text-right text-slate-200">${Number(b.pctSatpam || 0).toFixed(1)}%</td>
+                    <td class="py-2.5 px-2 text-right text-slate-200">${Number(b.pctTraining || 0).toFixed(1)}%</td>
+                    <td class="py-2.5 px-2 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadgeClass(b.statusSatpam)}">${b.statusSatpam || 'On Track'}</span></td>
+                    <td class="py-2.5 px-2 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getStatusBadgeClass(b.statusTraining)}">${b.statusTraining || 'On Track'}</span></td>
+                    <td class="py-2.5 px-2 text-center text-slate-300 font-semibold">#${b.rank}</td>
+                </tr>
+            `).join('');
         }
 
         function changePage(delta) {
@@ -1174,40 +1163,62 @@
             renderTable();
         }
 
-        function initPeriodicChart(cfg, category) {
+        function initPeriodicChart(cfg, category = 'ALL') {
             const canvas = document.getElementById('periodicChart');
             if (!canvas || typeof Chart === 'undefined') return;
             if (periodicChartInstance) periodicChartInstance.destroy();
 
+            const labels = cfg.labels || ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
             const datasets = [];
             if (category === 'ALL' || category === 'SATPAM') {
                 datasets.push({
-                    type: 'bar', label: 'Pendidikan Satpam', data: cfg.satpamSeries,
-                    backgroundColor: '#3b82f6', borderRadius: 4, yAxisID: 'y', datalabels: { display: false }
+                    label: 'Pendidikan Satpam',
+                    data: cfg.satpamSeries || [],
+                    backgroundColor: '#3b82f6',
+                    borderRadius: 4
                 });
             }
             if (category === 'ALL' || category === 'TRAINING') {
                 datasets.push({
-                    type: 'bar', label: 'Training Layanan', data: cfg.trainingSeries,
-                    backgroundColor: '#a855f7', borderRadius: 4, yAxisID: 'y', datalabels: { display: false }
+                    label: 'Training Layanan',
+                    data: cfg.trainingSeries || [],
+                    backgroundColor: '#a855f7',
+                    borderRadius: 4
                 });
             }
-            datasets.push({
-                type: 'line', label: 'Cumulative Achievement %', data: cfg.cumPct,
-                borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 2.5,
-                tension: 0.3, yAxisID: 'y1',
-                datalabels: { align: 'top', color: '#fbbf24', font: { size: 10, weight: 'bold' }, formatter: v => v + '%' }
-            });
+            if (Array.isArray(cfg.cumPct) && cfg.cumPct.length) {
+                datasets.push({
+                    type: 'line',
+                    label: 'Cumulative %',
+                    data: cfg.cumPct,
+                    borderColor: '#f59e0b',
+                    backgroundColor: '#f59e0b',
+                    yAxisID: 'y1',
+                    tension: 0.35,
+                    pointRadius: 3
+                });
+            }
 
             periodicChartInstance = new Chart(canvas, {
-                data: { labels: cfg.labels, datasets },
+                type: 'bar',
+                data: { labels, datasets },
                 options: {
-                    responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+                        datalabels: { display: false }
+                    },
                     scales: {
-                        x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+                        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
                         y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
-                        y1: { position: 'right', min: 0, max: 110, ticks: { color: '#fbbf24', callback: v => v + '%' }, grid: { display: false } }
+                        y1: {
+                            position: 'right',
+                            min: 0,
+                            max: 110,
+                            ticks: { color: '#f59e0b', callback: v => v + '%' },
+                            grid: { drawOnChartArea: false }
+                        }
                     }
                 }
             });
