@@ -83,8 +83,8 @@
                     </div>
                 </div>
 
-                <button type="submit"
-                    class="w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-sm py-2.5 rounded-lg shadow-lg shadow-blue-600/20 transition-all cursor-pointer">
+                <button type="submit" id="loginSubmitBtn"
+                    class="w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-60 text-white font-semibold text-sm py-2.5 rounded-lg shadow-lg shadow-blue-600/20 transition-all cursor-pointer">
                     Masuk ke Dashboard
                 </button>
             </form>
@@ -523,34 +523,7 @@
         };
 
         let proportionsData = [];
-
-        // Daftar cabang default yang memiliki SIO Pendidikan Satpam (bisa ditimpa otomatis dari Google Sheets jika kolom/tab tersedia)
-        const DEFAULT_SIO_SATPAM_BRANCHES = {
-            'Aceh': { hasSio: true, noSio: 'SIO-SATPAM-01', validUntil: '2028-12-31' },
-            'Medan': { hasSio: true, noSio: 'SIO-SATPAM-02', validUntil: '2028-11-30' },
-            'Padang': { hasSio: true, noSio: 'SIO-SATPAM-03', validUntil: '2027-10-15' },
-            'Pekanbaru': { hasSio: true, noSio: 'SIO-SATPAM-04', validUntil: '2028-06-30' },
-            'Palembang': { hasSio: true, noSio: 'SIO-SATPAM-05', validUntil: '2028-09-20' },
-            'Lampung': { hasSio: true, noSio: 'SIO-SATPAM-06', validUntil: '2027-08-01' },
-            'Jakarta 1': { hasSio: true, noSio: 'SIO-SATPAM-07', validUntil: '2029-03-31' },
-            'Jakarta 2': { hasSio: true, noSio: 'SIO-SATPAM-08', validUntil: '2028-12-15' },
-            'Bandung': { hasSio: true, noSio: 'SIO-SATPAM-09', validUntil: '2029-01-31' },
-            'Cirebon': { hasSio: true, noSio: 'SIO-SATPAM-10', validUntil: '2028-07-31' },
-            'Purwokerto': { hasSio: true, noSio: 'SIO-SATPAM-11', validUntil: '2027-12-31' },
-            'Semarang': { hasSio: true, noSio: 'SIO-SATPAM-12', validUntil: '2028-10-31' },
-            'Yogyakarta': { hasSio: true, noSio: 'SIO-SATPAM-13', validUntil: '2028-05-31' },
-            'Solo': { hasSio: true, noSio: 'SIO-SATPAM-14', validUntil: '2027-11-30' },
-            'Surabaya': { hasSio: true, noSio: 'SIO-SATPAM-15', validUntil: '2029-05-31' },
-            'Malang': { hasSio: true, noSio: 'SIO-SATPAM-16', validUntil: '2028-04-30' },
-            'Denpasar': { hasSio: true, noSio: 'SIO-SATPAM-17', validUntil: '2028-08-31' },
-            'Balikpapan': { hasSio: true, noSio: 'SIO-SATPAM-18', validUntil: '2028-02-28' },
-            'Banjarmasin': { hasSio: true, noSio: 'SIO-SATPAM-19', validUntil: '2027-09-30' },
-            'Makassar': { hasSio: true, noSio: 'SIO-SATPAM-20', validUntil: '2029-02-28' },
-            'Manado': { hasSio: true, noSio: 'SIO-SATPAM-21', validUntil: '2028-03-31' },
-            'Ambon': { hasSio: true, noSio: 'SIO-SATPAM-22', validUntil: '2027-12-15' },
-            'Kupang': { hasSio: true, noSio: 'SIO-SATPAM-23', validUntil: '2028-01-15' }
-        };
-        let sioRegistry = { ...DEFAULT_SIO_SATPAM_BRANCHES };
+        let sioRegistry = {};
 
         const PROGRAM_META = {
             'Gada Pratama': { category: 'SATPAM', color: '#3b82f6', defaultWeight: 38 },
@@ -593,8 +566,8 @@
                 const merged = [...remoteUsers, ...parsed];
                 const deduped = new Map();
                 merged.forEach(u => {
-                    if (u && u.username && u.username.toLowerCase() !== 'admin') {
-                        deduped.set(u.username.toLowerCase(), u);
+                    if (u && u.username && String(u.username).toLowerCase() !== 'admin') {
+                        deduped.set(String(u.username).toLowerCase(), u);
                     }
                 });
                 return [defaultMasterAdmin, ...Array.from(deduped.values())];
@@ -604,7 +577,22 @@
         }
 
         function saveUsersToStorage(users) {
-            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([defaultMasterAdmin, ...users.filter(u => u.username !== 'admin')]));
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([defaultMasterAdmin, ...users.filter(u => String(u.username).toLowerCase() !== 'admin')]));
+        }
+
+        async function pushUserToGoogleSheets(action, user) {
+            const url = getSheetWebAppUrl();
+            if (!url) return;
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action, user })
+                });
+            } catch (e) {
+                console.warn('Push user to Google Sheets failed:', e);
+            }
         }
 
         function getSheetWebAppUrl() {
@@ -657,28 +645,41 @@
             const username = document.getElementById('loginUsername').value.trim();
             const password = document.getElementById('loginPassword').value.trim();
             const errorBox = document.getElementById('loginError');
+            const submitBtn = document.getElementById('loginSubmitBtn');
 
-            let users = loadUsers();
-            let found = users.find(u => u.username.toLowerCase() === username.toLowerCase() && String(u.password).trim() === password);
-
-            if (!found && getSheetWebAppUrl()) {
-                document.getElementById('loginErrorText').textContent = 'Memeriksa akun ke Google Sheets...';
-                errorBox.classList.remove('hidden');
-                await syncFromGoogleSheets(false);
-                users = loadUsers();
-                found = users.find(u => u.username.toLowerCase() === username.toLowerCase() && String(u.password).trim() === password);
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Memeriksa akun...';
             }
 
-            if (!found) {
-                document.getElementById('loginErrorText').textContent = 'Username atau password salah. Silakan coba lagi.';
-                errorBox.classList.remove('hidden');
-                return;
+            try {
+                let users = loadUsers();
+                let found = users.find(u => String(u.username).toLowerCase() === username.toLowerCase() && String(u.password).trim() === password);
+
+                if (!found && getSheetWebAppUrl()) {
+                    document.getElementById('loginErrorText').textContent = 'Memeriksa akun ke Google Sheets...';
+                    errorBox.classList.remove('hidden');
+                    await syncFromGoogleSheets(false);
+                    users = loadUsers();
+                    found = users.find(u => String(u.username).toLowerCase() === username.toLowerCase() && String(u.password).trim() === password);
+                }
+
+                if (!found) {
+                    document.getElementById('loginErrorText').textContent = 'Username atau password salah. Silakan coba lagi.';
+                    errorBox.classList.remove('hidden');
+                    return;
+                }
+                errorBox.classList.add('hidden');
+                currentUser = found;
+                localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ username: found.username }));
+                enterDashboard();
+                showToast(`Selamat datang, ${found.fullName}`);
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Masuk ke Dashboard';
+                }
             }
-            errorBox.classList.add('hidden');
-            currentUser = found;
-            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ username: found.username }));
-            enterDashboard();
-            showToast(`Selamat datang, ${found.fullName}`);
         }
 
         function handleLogout() {
@@ -710,9 +711,25 @@
             document.getElementById('sheetConfigBtn').classList.toggle('hidden', !isAdmin);
             document.getElementById('exportBtn').classList.toggle('hidden', !currentUser.canExport);
 
+            updateSioBadge();
             populateBranchDropdown();
             renderTopBottom5();
             applyFilters();
+        }
+
+        function refreshDashboard() {
+            const icon = document.getElementById('refreshIcon');
+            if (icon) {
+                icon.classList.remove('animate-spin-once');
+                void icon.offsetWidth;
+                icon.classList.add('animate-spin-once');
+            }
+            if (getSheetWebAppUrl()) {
+                syncFromGoogleSheets(true);
+            } else {
+                applyFilters();
+                showToast('Data lokal diperbarui');
+            }
         }
 
         function openSheetModal() {
@@ -750,8 +767,13 @@
             const url = getSheetWebAppUrl();
             if (!url) return false;
 
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 8000);
+
             try {
-                const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now());
+                const res = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+                    signal: controller.signal
+                });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const text = await res.text();
                 let payload;
@@ -779,10 +801,9 @@
                     });
                     periodConfigs = { ...periodConfigs, ...normalizedPeriods };
                 }
+
                 if (Array.isArray(payload.branches) && payload.branches.length > 0) {
                     const sheetSioRegistry = {};
-                    let hasSheetSioColumn = false;
-
                     const isAdaSioValue = (val) => {
                         if (val === true || val === 1) return true;
                         const s = String(val ?? '').replace(/\u00A0/g, ' ').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -812,8 +833,6 @@
                             const statusTraining = String(b.statusTraining || statusSatpam || 'On Track').trim();
                             const branchName = String(b.name || '').trim();
 
-                            const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? b.kolomL ?? '';
-                            const sioText = String(rawSio ?? '').replace(/\u00A0/g, ' ').trim();
                             const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? b.kolomL ?? b.sioNormalized ?? '';
                             const sioText = String(rawSio ?? '').replace(/\u00A0/g, ' ').trim();
                             const sioLower = sioText.toLowerCase().replace(/\s+/g, ' ');
@@ -833,7 +852,6 @@
                                     ? isAdaSioValue(sioText)
                                     : Boolean(b.hasSioSatpam));
 
-                            hasSheetSioColumn = true;
                             sheetSioRegistry[branchName] = {
                                 hasSio: active,
                                 noSio: active ? String(b.sioNo || 'SIO-SATPAM').trim() : '',
@@ -860,9 +878,7 @@
                         })
                         .filter(b => b.name);
 
-                    if (hasSheetSioColumn) {
-                        sioRegistry = { ...sheetSioRegistry };
-                    }
+                    sioRegistry = { ...sheetSioRegistry };
                 }
 
                 if (Array.isArray(payload.proportions)) {
@@ -885,6 +901,8 @@
                 console.warn('Google Sheets sync failed:', err);
                 if (showFeedback) showToast(`Gagal sync Google Sheets: ${err.message}`);
                 return false;
+            } finally {
+                clearTimeout(timeoutId);
             }
         }
 
@@ -1154,7 +1172,6 @@
             const cfg = periodConfigs?.[period];
             const isFullScope = branch === 'ALL' && permitted.length === branchesData.length;
 
-            // 1. Ambil total Satpam & Training dari tab `proporsi` jika tersedia
             let satpamTotal = 0;
             let trainingTotal = 0;
             let hasSheetProporsi = false;
@@ -1183,7 +1200,6 @@
                 });
             }
 
-            // 2. Fallback ke data periode (jika all cabang) atau realisasi cabang terpilih
             if (!hasSheetProporsi || (satpamTotal === 0 && trainingTotal === 0)) {
                 if (isFullScope && cfg) {
                     satpamTotal = Number(cfg.satpam) || 0;
@@ -1250,7 +1266,7 @@
             const period = document.getElementById('periodFilter').value;
             const branch = document.getElementById('branchFilter').value;
             const category = document.getElementById('categoryFilter').value;
-            const cfg = periodConfigs[period];
+            const cfg = periodConfigs[period] || periodConfigs.YTD;
             const permitted = getPermittedBranches();
             const isFull = permitted.length === branchesData.length;
 
