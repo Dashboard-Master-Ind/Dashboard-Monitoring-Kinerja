@@ -1,0 +1,874 @@
+<!-- ... existing code ... -->
+    <style>
+        body {
+            background-color: #0b1120;
+            color: #f8fafc;
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        .card-surface {
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.96) 100%);
+            border: 1px solid #334155;
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+        }
+        .progress-bar-emerald {
+            background: linear-gradient(90deg, #059669 0%, #10b981 60%, #34d399 100%);
+        }
+        .progress-bar-amber {
+            background: linear-gradient(90deg, #d97706 0%, #f59e0b 100%);
+        }
+        .progress-bar-coral {
+            background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%);
+        }
+        .progress-bar-blue {
+            background: linear-gradient(90deg, #2563eb 0%, #3b82f6 60%, #60a5fa 100%);
+        }
+        @keyframes spin-once {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-once {
+            animation: spin-once 0.6s ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-blue-500/30 selection:text-blue-200">
+
+    <!-- ==================== LOGIN GATE SCREEN ==================== -->
+    <div id="loginScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0b1120] px-4 py-8 overflow-y-auto">
+        <!-- Subtle ambient glow -->
+        <div class="absolute inset-0 overflow-hidden pointer-events-none">
+            <div class="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/15 rounded-full blur-3xl"></div>
+            <div class="absolute -bottom-40 -right-40 w-96 h-96 bg-purple-600/15 rounded-full blur-3xl"></div>
+        </div>
+
+        <div class="relative w-full max-w-md card-surface rounded-2xl p-6 sm:p-8 shadow-2xl border border-slate-700/80">
+            <!-- Branding Header -->
+            <div class="flex flex-col items-center text-center mb-7">
+                <div class="bg-white rounded-lg px-3.5 py-2 flex items-center gap-2 shadow-md mb-4">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 2L4 6.5V12C4 16.9 7.4 21.4 12 22.5C16.6 21.4 20 16.9 20 12V6.5L12 2Z" fill="#1e3a8a"/>
+                        <path d="M12 5L7 7.8V12C7 15.3 9.1 18.3 12 19.2V5Z" fill="#f97316"/>
+                        <circle cx="12" cy="11" r="2.2" fill="#ffffff"/>
+                    </svg>
+                    <span class="font-extrabold tracking-tight text-lg text-[#1e3a8a]">PKSS</span>
+                </div>
+                <h2 class="text-lg sm:text-xl font-bold text-white tracking-tight">Executive Monitoring Dashboard</h2>
+                <p class="text-xs text-slate-400 mt-1">Pendidikan Satpam &amp; Training Layanan</p>
+            </div>
+
+            <!-- Error Message Box -->
+            <div id="loginError" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span id="loginErrorText">Username atau password tidak valid.</span>
+            </div>
+
+            <!-- Login Form -->
+            <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label for="loginUsername" class="block text-xs font-medium text-slate-300 mb-1.5">Username</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 pointer-events-none">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0"/>
+                            </svg>
+                        </span>
+                        <input id="loginUsername" type="text" required autocomplete="username" placeholder="Masukkan username"
+                            class="w-full bg-[#0f172a] border border-slate-600 focus:border-blue-500 rounded-lg pl-9 pr-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-colors">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="loginPassword" class="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 pointer-events-none">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/>
+                            </svg>
+                        </span>
+                        <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password"
+                            class="w-full bg-[#0f172a] border border-slate-600 focus:border-blue-500 rounded-lg pl-9 pr-10 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 transition-colors">
+                        <button type="button" onclick="togglePasswordVisibility('loginPassword')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold text-sm py-2.5 rounded-lg shadow-lg shadow-blue-600/20 transition-all cursor-pointer">
+                    Masuk ke Dashboard
+                </button>
+            </form>
+
+            <!-- Helper Hint for Demo Testing -->
+            <div class="mt-6 pt-4 border-t border-slate-700/70">
+                <div class="bg-[#0f172a]/80 border border-slate-700 rounded-lg p-3 text-[11px] text-slate-400 space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="font-semibold text-slate-300">Akun Master Admin (Demo)</span>
+                        <span class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30 text-[10px] font-medium">Full Access</span>
+                    </div>
+                    <p>Username: <code class="text-slate-200 font-semibold">admin</code> &nbsp;|&nbsp; Password: <code class="text-slate-200 font-semibold">pkss2026</code></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== DASHBOARD WRAPPER ==================== -->
+    <div id="dashboardApp" class="hidden min-h-screen flex flex-col">
+
+    <!-- Top Header / Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-[#0f172a]/95 backdrop-blur-md border-b border-slate-700/80 px-4 sm:px-6 py-3">
+        <div class="max-w-[1600px] mx-auto flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+                <!-- White PKSS Badge Logo -->
+                <div class="bg-white rounded-md px-2.5 py-1 flex items-center gap-1.5 shadow-sm shrink-0">
+                    <!-- Stylized SVG Icon -->
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 2L4 6.5V12C4 16.9 7.4 21.4 12 22.5C16.6 21.4 20 16.9 20 12V6.5L12 2Z" fill="#1e3a8a"/>
+                        <path d="M12 5L7 7.8V12C7 15.3 9.1 18.3 12 19.2V5Z" fill="#f97316"/>
+                        <circle cx="12" cy="11" r="2.2" fill="#ffffff"/>
+                    </svg>
+                    <span class="font-extrabold tracking-tight text-sm sm:text-base text-[#1e3a8a]">PKSS</span>
+                </div>
+                <h1 class="text-sm sm:text-base lg:text-lg font-bold tracking-wide text-white truncate">
+                    EXECUTIVE MONITORING DASHBOARD <span class="text-slate-400 font-normal hidden sm:inline">—</span> <span class="hidden sm:inline text-slate-100">PENDIDIKAN SATPAM &amp; TRAINING LAYANAN</span>
+                </h1>
+            </div>
+
+            <!-- Right User Controls -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <span id="lastUpdatedLabel" class="hidden xl:inline-block text-xs text-slate-400">Updated: Live</span>
+
+                <!-- Master Admin Only: Kelola Pengguna Button -->
+                <button id="manageUsersBtn" onclick="openUserModal()" class="hidden inline-flex items-center gap-1.5 bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-300 hover:text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/>
+                    </svg>
+                    <span class="hidden sm:inline">Kelola Pengguna</span>
+                </button>
+
+                <!-- Active User Info Badge -->
+                <div class="hidden md:flex items-center gap-2 bg-slate-800/80 border border-slate-700 rounded-lg px-2.5 py-1">
+                    <div class="w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-slate-200 text-xs font-bold" id="headerUserAvatar">A</div>
+                    <div class="leading-tight">
+                        <div class="text-[11px] font-semibold text-white" id="headerUserName">Master Admin</div>
+                        <div class="text-[10px] text-emerald-400" id="headerUserRole">Master Admin</div>
+                    </div>
+                </div>
+
+                <!-- Logout Button -->
+                <button onclick="handleLogout()" title="Keluar / Logout" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-red-500/20 border border-slate-600 hover:border-red-500/40 text-slate-300 hover:text-red-300 text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"/>
+                    </svg>
+                    <span class="hidden sm:inline">Logout</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5">
+
+        <!-- Filter & Action Toolbar -->
+        <section class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[#1e293b]/50 border border-slate-700/70 rounded-xl p-3">
+            <!-- Left Dropdown Filters -->
+            <div class="flex flex-wrap items-center gap-3">
+                <!-- Period Filter -->
+                <div class="flex items-center gap-2">
+                    <label for="periodFilter" class="text-xs font-medium text-slate-400">Period:</label>
+                    <select id="periodFilter" onchange="applyFilters()" class="bg-[#0f172a] border border-slate-600 hover:border-blue-500 text-slate-100 text-xs rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-colors cursor-pointer">
+                        <option value="YTD">YTD 2026 (Jan - Dec 2026)</option>
+                        <option value="DEC">Monthly View: December 2026</option>
+                        <option value="Q4">Quarterly: Q4 2026</option>
+                    </select>
+                </div>
+
+                <!-- Branch Selection Filter -->
+                <div class="flex items-center gap-2">
+                    <label for="branchFilter" class="text-xs font-medium text-slate-400">Branch Selection:</label>
+                    <select id="branchFilter" onchange="applyFilters()" class="bg-[#0f172a] border border-slate-600 hover:border-blue-500 text-slate-100 text-xs rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-colors cursor-pointer min-w-[170px]">
+                        <option value="ALL">All 35 Branches</option>
+                        <!-- Populated dynamically by JS -->
+                    </select>
+                </div>
+
+                <!-- Category Filter -->
+                <div class="flex items-center gap-2">
+                    <label for="categoryFilter" class="text-xs font-medium text-slate-400">Category:</label>
+                    <select id="categoryFilter" onchange="applyFilters()" class="bg-[#0f172a] border border-slate-600 hover:border-blue-500 text-slate-100 text-xs rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-colors cursor-pointer">
+                        <option value="ALL">All Programs (Satpam / Training Layanan)</option>
+                        <option value="SATPAM">Pendidikan Satpam</option>
+                        <option value="TRAINING">Training Layanan</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Right Action Buttons -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <button id="exportBtn" onclick="exportCSV()" class="inline-flex items-center gap-1.5 bg-[#0f172a] hover:bg-slate-800 border border-slate-600 text-slate-200 text-xs font-medium px-3.5 py-2 rounded-lg transition-colors">
+                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    Export PDF/Excel
+                </button>
+                <button onclick="refreshDashboard()" id="refreshBtn" class="inline-flex items-center gap-1.5 bg-[#0f172a] hover:bg-slate-800 border border-slate-600 text-slate-200 text-xs font-medium px-3.5 py-2 rounded-lg transition-colors">
+                    <svg id="refreshIcon" class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    Refresh Data
+                </button>
+            </div>
+        </section>
+
+        <!-- Top KPI Cards Row (5 Cards) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+<!-- ... existing code ... -->
+            <!-- KPI 3: Total Revenue / Pendapatan -->
+            <div id="revenueCard" class="card-surface rounded-xl p-4 flex flex-col justify-between hover:border-blue-500/60 transition-colors relative overflow-hidden">
+                <h2 class="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">Total Revenue / Pendapatan</h2>
+                <div id="revenueCardContent" class="mt-3">
+                    <div class="flex items-baseline gap-1.5">
+                        <span id="kpiRevenueVal" class="text-2xl xl:text-[26px] font-bold text-white tracking-tight">Rp 42.8 B</span>
+                    </div>
+                    <p id="kpiRevenueTarget" class="text-[11px] text-slate-400 mt-1">Target: Rp 45.0 B (95.1%)</p>
+                    <!-- Horizontal Progress Bar -->
+                    <div class="flex items-center gap-2 mt-2.5">
+                        <div class="flex-1 h-2 bg-slate-700/80 rounded-full overflow-hidden">
+                            <div id="kpiRevenueBar" class="h-full progress-bar-blue rounded-full transition-all duration-500" style="width: 95.1%"></div>
+                        </div>
+                        <span id="kpiRevenuePct" class="text-[11px] font-semibold text-emerald-400 shrink-0">95.1%</span>
+                    </div>
+                </div>
+                <!-- Restricted Overlay (shown when user does not have revenue permission) -->
+                <div id="revenueLockedOverlay" class="hidden mt-3 flex flex-col items-center justify-center py-2 text-center">
+                    <div class="w-8 h-8 rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-amber-400 mb-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/>
+                        </svg>
+                    </div>
+                    <span class="text-xs font-semibold text-slate-300">Akses Dibatasi</span>
+                    <span class="text-[10px] text-slate-500">Hubungi Master Admin</span>
+                </div>
+            </div>
+<!-- ... existing code ... -->
+        </section>
+
+    </main>
+    </div> <!-- End #dashboardApp -->
+
+    <!-- ==================== MASTER ADMIN USER MANAGEMENT MODAL ==================== -->
+    <div id="userModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="w-full max-w-4xl card-surface rounded-2xl border border-slate-700 shadow-2xl overflow-hidden my-8">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-700/80 bg-[#0f172a]/80">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-white">Kelola Pengguna &amp; Hak Akses</h3>
+                        <p class="text-[11px] text-slate-400">Hanya Master Admin yang dapat membuat, mengatur batas akses, atau menghapus akun pengguna.</p>
+                    </div>
+                </div>
+                <button onclick="closeUserModal()" class="w-8 h-8 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 sm:p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+                <!-- Create / Edit User Form -->
+                <form id="userForm" onsubmit="saveUser(event)" class="bg-[#0f172a]/70 border border-slate-700/80 rounded-xl p-4 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h4 id="userFormTitle" class="text-xs font-semibold uppercase tracking-wider text-blue-400">Tambah Pengguna Terbatas Baru</h4>
+                        <button type="button" id="cancelEditUserBtn" onclick="resetUserForm()" class="hidden text-[11px] text-slate-400 hover:text-white underline">Batal Edit</button>
+                    </div>
+                    <input type="hidden" id="editingUsername" value="">
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-300 mb-1">Nama Lengkap</label>
+                            <input id="formFullName" type="text" required placeholder="cth: Budi Santoso" class="w-full bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-300 mb-1">Username</label>
+                            <input id="formUsername" type="text" required placeholder="cth: budi.cirebon" class="w-full bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-300 mb-1">Password</label>
+                            <input id="formPassword" type="text" required placeholder="Minimal 4 karakter" class="w-full bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-300 mb-1">Akses Cabang</label>
+                            <select id="formBranchScope" onchange="toggleBranchPicker()" class="w-full bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500">
+                                <option value="ALL">Semua Cabang (35 Cabang)</option>
+                                <option value="SPECIFIC">Pilih Cabang Tertentu</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-slate-300 mb-1">Akses Kategori Program</label>
+                            <select id="formCategoryScope" class="w-full bg-[#1e293b] border border-slate-600 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500">
+                                <option value="ALL">Semua Program (Satpam &amp; Training)</option>
+                                <option value="SATPAM">Pendidikan Satpam Saja</option>
+                                <option value="TRAINING">Training Layanan Saja</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Specific Branch Multi-Select Checkboxes -->
+                    <div id="specificBranchesBox" class="hidden bg-[#1e293b]/70 border border-slate-700 rounded-lg p-3">
+                        <div class="text-[11px] font-medium text-slate-300 mb-2">Centang cabang yang diizinkan:</div>
+                        <div id="branchCheckboxesGrid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2 max-h-36 overflow-y-auto pr-1 text-xs">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Sensitive Data Toggles -->
+                    <div class="flex flex-wrap items-center gap-5 pt-1">
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                            <input id="formCanViewRevenue" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-blue-600 focus:ring-blue-500/30">
+                            Tampilkan Revenue / Pendapatan
+                        </label>
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                            <input id="formCanExport" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-blue-600 focus:ring-blue-500/30">
+                            Izinkan Export Data (CSV)
+                        </label>
+                    </div>
+
+                    <div class="flex justify-end pt-1">
+                        <button type="submit" id="saveUserBtn" class="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors">
+                            Simpan Pengguna
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Users Table -->
+                <div>
+                    <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-3">Daftar Akun Terdaftar</h4>
+                    <div class="overflow-x-auto border border-slate-700/80 rounded-xl">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-[#0f172a] text-[11px] uppercase text-slate-400">
+                                <tr>
+                                    <th class="py-2.5 px-3">Pengguna</th>
+                                    <th class="py-2.5 px-3">Role</th>
+                                    <th class="py-2.5 px-3">Cakupan Cabang</th>
+                                    <th class="py-2.5 px-3">Kategori</th>
+                                    <th class="py-2.5 px-3">Izin Tambahan</th>
+                                    <th class="py-2.5 px-3 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersTableBody" class="divide-y divide-slate-800 bg-[#1e293b]/40">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification (No alert/confirm used) -->
+<!-- ... existing code ... -->
+    <!-- Application Data & Interactive Logic -->
+    <script>
+        // Register Chart.js DataLabels plugin safely
+        if (typeof Chart !== 'undefined' && typeof ChartDataLabels !== 'undefined') {
+            Chart.register(ChartDataLabels);
+        }
+
+        // ==================== RBAC & AUTHENTICATION STORAGE ====================
+        const USERS_STORAGE_KEY = 'pkss_dashboard_users_v1';
+        const SESSION_STORAGE_KEY = 'pkss_dashboard_session_v1';
+
+        const defaultMasterAdmin = {
+            username: 'admin',
+            password: 'pkss2026',
+            fullName: 'Master Admin',
+            role: 'MASTER_ADMIN',
+            branches: 'ALL',
+            category: 'ALL',
+            canViewRevenue: true,
+            canExport: true
+        };
+
+        let currentUser = null;
+
+        function loadUsers() {
+            try {
+                const raw = localStorage.getItem(USERS_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                // Ensure the single Master Admin always exists and cannot be deleted
+                const withoutAdmin = parsed.filter(u => u.username !== 'admin');
+                return [defaultMasterAdmin, ...withoutAdmin];
+            } catch (e) {
+                return [defaultMasterAdmin];
+            }
+        }
+
+        function saveUsersToStorage(users) {
+            const toSave = users.filter(u => u.username !== 'admin');
+            localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify([defaultMasterAdmin, ...toSave]));
+        }
+
+        function togglePasswordVisibility(inputId) {
+            const el = document.getElementById(inputId);
+            el.type = el.type === 'password' ? 'text' : 'password';
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const username = document.getElementById('loginUsername').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const users = loadUsers();
+            const found = users.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+
+            const errorBox = document.getElementById('loginError');
+            if (!found) {
+                document.getElementById('loginErrorText').textContent = 'Username atau password salah. Silakan coba lagi.';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            errorBox.classList.add('hidden');
+            currentUser = found;
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ username: found.username }));
+            enterDashboard();
+            showToast(`Selamat datang, ${found.fullName}`);
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+            document.getElementById('dashboardApp').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('loginPassword').value = '';
+            document.getElementById('loginError').classList.add('hidden');
+        }
+
+        function getPermittedBranches() {
+            if (!currentUser || currentUser.role === 'MASTER_ADMIN' || currentUser.branches === 'ALL') {
+                return [...branchesData];
+            }
+            const allowed = Array.isArray(currentUser.branches) ? currentUser.branches : [];
+            return branchesData.filter(b => allowed.includes(b.name));
+        }
+
+        function enterDashboard() {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('dashboardApp').classList.remove('hidden');
+
+            // Update Header User Info
+            const isAdmin = currentUser.role === 'MASTER_ADMIN';
+            document.getElementById('headerUserName').textContent = currentUser.fullName;
+            document.getElementById('headerUserRole').textContent = isAdmin ? 'Master Admin' : 'User Terbatas';
+            document.getElementById('headerUserRole').className = isAdmin ? 'text-[10px] text-emerald-400' : 'text-[10px] text-amber-400';
+            document.getElementById('headerUserAvatar').textContent = (currentUser.fullName || 'U').charAt(0).toUpperCase();
+
+            // Show/Hide Master Admin Button
+            document.getElementById('manageUsersBtn').classList.toggle('hidden', !isAdmin);
+
+            // Export Permission
+            document.getElementById('exportBtn').classList.toggle('hidden', !currentUser.canExport);
+
+            // Revenue Permission
+            document.getElementById('revenueCardContent').classList.toggle('hidden', !currentUser.canViewRevenue);
+            document.getElementById('revenueLockedOverlay').classList.toggle('hidden', currentUser.canViewRevenue);
+
+            // Category Filter Lock if Limited
+            const catSelect = document.getElementById('categoryFilter');
+            if (currentUser.category !== 'ALL') {
+                catSelect.value = currentUser.category;
+                catSelect.disabled = true;
+                catSelect.classList.add('opacity-70', 'cursor-not-allowed');
+            } else {
+                catSelect.disabled = false;
+                catSelect.classList.remove('opacity-70', 'cursor-not-allowed');
+                catSelect.value = 'ALL';
+            }
+
+            populateBranchDropdown();
+            renderTopBottom5();
+            applyFilters();
+            initDoughnutChart();
+        }
+
+        // ==================== USER MANAGEMENT MODAL LOGIC ====================
+        function openUserModal() {
+            if (!currentUser || currentUser.role !== 'MASTER_ADMIN') return;
+            populateBranchCheckboxes();
+            renderUsersTable();
+            document.getElementById('userModal').classList.remove('hidden');
+        }
+
+        function closeUserModal() {
+            document.getElementById('userModal').classList.add('hidden');
+            resetUserForm();
+        }
+
+        function toggleBranchPicker() {
+            const scope = document.getElementById('formBranchScope').value;
+            document.getElementById('specificBranchesBox').classList.toggle('hidden', scope !== 'SPECIFIC');
+        }
+
+        function populateBranchCheckboxes(selected = []) {
+            const grid = document.getElementById('branchCheckboxesGrid');
+            grid.innerHTML = branchesData.map(b => `
+                <label class="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer truncate">
+                    <input type="checkbox" name="userBranchCheck" value="${b.name}" ${selected.includes(b.name) ? 'checked' : ''} class="rounded border-slate-600 bg-slate-800 text-blue-600">
+                    <span class="truncate">${b.name}</span>
+                </label>
+            `).join('');
+        }
+
+        function resetUserForm() {
+            document.getElementById('userForm').reset();
+            document.getElementById('editingUsername').value = '';
+            document.getElementById('formUsername').disabled = false;
+            document.getElementById('userFormTitle').textContent = 'Tambah Pengguna Terbatas Baru';
+            document.getElementById('saveUserBtn').textContent = 'Simpan Pengguna';
+            document.getElementById('cancelEditUserBtn').classList.add('hidden');
+            document.getElementById('specificBranchesBox').classList.add('hidden');
+        }
+
+        function saveUser(e) {
+            e.preventDefault();
+            const editingKey = document.getElementById('editingUsername').value;
+            const fullName = document.getElementById('formFullName').value.trim();
+            const username = document.getElementById('formUsername').value.trim();
+            const password = document.getElementById('formPassword').value;
+            const branchScope = document.getElementById('formBranchScope').value;
+            const category = document.getElementById('formCategoryScope').value;
+            const canViewRevenue = document.getElementById('formCanViewRevenue').checked;
+            const canExport = document.getElementById('formCanExport').checked;
+
+            if (username.toLowerCase() === 'admin' && !editingKey) {
+                showToast('Username "admin" sudah digunakan oleh Master Admin');
+                return;
+            }
+
+            let branches = 'ALL';
+            if (branchScope === 'SPECIFIC') {
+                const checked = Array.from(document.querySelectorAll('input[name="userBranchCheck"]:checked')).map(c => c.value);
+                if (checked.length === 0) {
+                    showToast('Pilih minimal 1 cabang untuk akses terbatas');
+                    return;
+                }
+                branches = checked;
+            }
+
+            const users = loadUsers();
+            if (editingKey) {
+                const idx = users.findIndex(u => u.username === editingKey);
+                if (idx > -1) {
+                    users[idx] = {
+                        ...users[idx],
+                        fullName,
+                        password,
+                        branches,
+                        category,
+                        canViewRevenue,
+                        canExport
+                    };
+                }
+                showToast(`Pengguna "${editingKey}" berhasil diperbarui`);
+            } else {
+                if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+                    showToast(`Username "${username}" sudah terdaftar`);
+                    return;
+                }
+                users.push({
+                    username,
+                    password,
+                    fullName,
+                    role: 'LIMITED_USER',
+                    branches,
+                    category,
+                    canViewRevenue,
+                    canExport
+                });
+                showToast(`Pengguna "${username}" berhasil ditambahkan`);
+            }
+
+            saveUsersToStorage(users);
+            resetUserForm();
+            renderUsersTable();
+        }
+
+        function editUser(username) {
+            const users = loadUsers();
+            const u = users.find(x => x.username === username);
+            if (!u || u.role === 'MASTER_ADMIN') return;
+
+            document.getElementById('editingUsername').value = u.username;
+            document.getElementById('formFullName').value = u.fullName;
+            document.getElementById('formUsername').value = u.username;
+            document.getElementById('formUsername').disabled = true;
+            document.getElementById('formPassword').value = u.password;
+            document.getElementById('formCategoryScope').value = u.category;
+            document.getElementById('formCanViewRevenue').checked = !!u.canViewRevenue;
+            document.getElementById('formCanExport').checked = !!u.canExport;
+
+            if (u.branches === 'ALL') {
+                document.getElementById('formBranchScope').value = 'ALL';
+                document.getElementById('specificBranchesBox').classList.add('hidden');
+            } else {
+                document.getElementById('formBranchScope').value = 'SPECIFIC';
+                populateBranchCheckboxes(u.branches);
+                document.getElementById('specificBranchesBox').classList.remove('hidden');
+            }
+
+            document.getElementById('userFormTitle').textContent = `Edit Pengguna: ${u.username}`;
+            document.getElementById('saveUserBtn').textContent = 'Perbarui Pengguna';
+            document.getElementById('cancelEditUserBtn').classList.remove('hidden');
+        }
+
+        function deleteUser(username) {
+            if (username === 'admin') return;
+            const users = loadUsers().filter(u => u.username !== username);
+            saveUsersToStorage(users);
+            renderUsersTable();
+            showToast(`Akun "${username}" telah dihapus`);
+        }
+
+        function renderUsersTable() {
+            const users = loadUsers();
+            const tbody = document.getElementById('usersTableBody');
+            tbody.innerHTML = users.map(u => {
+                const isAdmin = u.role === 'MASTER_ADMIN';
+                const branchLabel = u.branches === 'ALL'
+                    ? 'Semua Cabang (35)'
+                    : `${u.branches.length} Cabang: ${u.branches.slice(0, 2).join(', ')}${u.branches.length > 2 ? '...' : ''}`;
+                const catLabel = u.category === 'ALL' ? 'Semua' : (u.category === 'SATPAM' ? 'Satpam' : 'Training');
+
+                return `
+                    <tr class="hover:bg-slate-800/60">
+                        <td class="py-2.5 px-3">
+                            <div class="font-semibold text-white">${u.fullName}</div>
+                            <div class="text-[11px] text-slate-400">@${u.username}</div>
+                        </td>
+                        <td class="py-2.5 px-3">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${isAdmin ? 'bg-blue-500/15 text-blue-400 border-blue-500/30' : 'bg-amber-500/15 text-amber-400 border-amber-500/30'}">
+                                ${isAdmin ? 'Master Admin' : 'User Terbatas'}
+                            </span>
+                        </td>
+                        <td class="py-2.5 px-3 text-slate-300">${branchLabel}</td>
+                        <td class="py-2.5 px-3 text-slate-300">${catLabel}</td>
+                        <td class="py-2.5 px-3">
+                            <div class="flex flex-wrap gap-1">
+                                <span class="px-1.5 py-0.5 rounded text-[10px] ${u.canViewRevenue ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-700/60 text-slate-500'}">Revenue: ${u.canViewRevenue ? 'Ya' : 'Tidak'}</span>
+                                <span class="px-1.5 py-0.5 rounded text-[10px] ${u.canExport ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-700/60 text-slate-500'}">Export: ${u.canExport ? 'Ya' : 'Tidak'}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                            ${isAdmin
+                                ? '<span class="text-[10px] text-slate-500 italic">Terkunci</span>'
+                                : `<button onclick="editUser('${u.username}')" class="text-blue-400 hover:text-blue-300 text-[11px] font-medium mr-2.5">Edit</button>
+                                   <button onclick="deleteUser('${u.username}')" class="text-red-400 hover:text-red-300 text-[11px] font-medium">Hapus</button>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // 1. Full Realistic Dataset of 35 Indonesian Branches
+<!-- ... existing code ... -->
+        // 2. Initialize Dropdown Options (Scoped to User Permission)
+        function populateBranchDropdown() {
+            const select = document.getElementById('branchFilter');
+            const permitted = getPermittedBranches();
+            select.innerHTML = '';
+
+            if (permitted.length > 1) {
+                const allOpt = document.createElement('option');
+                allOpt.value = 'ALL';
+                allOpt.textContent = permitted.length === branchesData.length
+                    ? 'All 35 Branches'
+                    : `All Permitted (${permitted.length} Branches)`;
+                select.appendChild(allOpt);
+            }
+
+            permitted.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = b.name;
+                opt.textContent = `${b.rank}. ${b.name}`;
+                select.appendChild(opt);
+            });
+        }
+
+        // 3. Render Top 5 & Bottom 5 Horizontal Bars (Scoped to User Permission)
+        function renderTopBottom5() {
+            const permitted = getPermittedBranches();
+            const top5 = permitted.slice(0, 5);
+            const bottom5 = permitted.length > 5 ? permitted.slice(-5) : [];
+
+            const topContainer = document.getElementById('top5Container');
+            topContainer.innerHTML = top5.map(b => `
+                <div class="flex items-center gap-3 text-xs">
+                    <span class="w-20 text-slate-300 font-medium truncate">${b.name}</span>
+                    <div class="flex-1 h-3.5 bg-slate-800 rounded-sm overflow-hidden">
+                        <div class="h-full progress-bar-emerald rounded-sm transition-all duration-700" style="width: ${Math.min(b.pct, 100)}%"></div>
+                    </div>
+                    <span class="w-11 text-right font-semibold text-emerald-400 tabular-nums">${b.pct.toFixed(1)}%</span>
+                </div>
+            `).join('');
+
+            const bottomContainer = document.getElementById('bottom5Container');
+            if (bottom5.length === 0) {
+                bottomContainer.innerHTML = `<div class="text-[11px] text-slate-500 text-center py-2">Menampilkan ${permitted.length} cabang sesuai hak akses Anda.</div>`;
+                return;
+            }
+            bottomContainer.innerHTML = bottom5.map(b => {
+                const isRed = b.pct < 79;
+                const barClass = isRed ? 'progress-bar-coral' : 'progress-bar-amber';
+                const textClass = isRed ? 'text-red-400' : 'text-amber-400';
+                return `
+                    <div class="flex items-center gap-3 text-xs">
+                        <span class="w-20 text-slate-300 font-medium truncate">${b.name}</span>
+                        <div class="flex-1 h-3.5 bg-slate-800 rounded-sm overflow-hidden">
+                            <div class="h-full ${barClass} rounded-sm transition-all duration-700" style="width: ${b.pct}%"></div>
+                        </div>
+                        <span class="w-11 text-right font-semibold ${textClass} tabular-nums">${b.pct.toFixed(1)}%</span>
+                    </div>
+                `;
+            }).join('');
+        }
+<!-- ... existing code ... -->
+        // 6. Apply Filters Dynamically (Scoped to User Permission)
+        function applyFilters() {
+            const period = document.getElementById('periodFilter').value;
+            const branch = document.getElementById('branchFilter').value;
+            const category = document.getElementById('categoryFilter').value;
+
+            const cfg = periodConfigs[period];
+            const permitted = getPermittedBranches();
+            const isFullAccess = permitted.length === branchesData.length;
+
+            // Update KPIs
+            if (branch === 'ALL' && isFullAccess) {
+                document.getElementById('kpiSatpamVal').textContent = cfg.satpam.toLocaleString();
+                document.getElementById('kpiSatpamTarget').textContent = `Target: ${cfg.satpamTarget.toLocaleString()} (${cfg.satpamPct}% Achieved)`;
+                document.getElementById('kpiSatpamTrend').textContent = cfg.satpamTrend;
+
+                document.getElementById('kpiTrainingVal').textContent = cfg.training.toLocaleString();
+                document.getElementById('kpiTrainingTarget').textContent = `Target: ${cfg.trainingTarget.toLocaleString()} (${cfg.trainingPct}% Achieved)`;
+                document.getElementById('kpiTrainingTrend').textContent = cfg.trainingTrend;
+
+                document.getElementById('kpiRevenueVal').textContent = `Rp ${cfg.rev}`;
+                document.getElementById('kpiRevenueTarget').textContent = `Target: Rp ${cfg.revTarget} (${cfg.revPct}%)`;
+                document.getElementById('kpiRevenueBar').style.width = `${Math.min(cfg.revPct, 100)}%`;
+                document.getElementById('kpiRevenuePct').textContent = `${cfg.revPct}%`;
+
+                document.getElementById('kpiBranchVal').textContent = '35';
+                document.getElementById('kpiBranchSub').textContent = '100% Reporting Active';
+                document.getElementById('kpiCsatVal').textContent = cfg.csat;
+
+                filteredBranches = [...permitted];
+            } else if (branch === 'ALL') {
+                const totalSatpam = permitted.reduce((s, b) => s + b.satpam, 0);
+                const totalTraining = permitted.reduce((s, b) => s + b.training, 0);
+                const avgPct = permitted.length ? (permitted.reduce((s, b) => s + b.pct, 0) / permitted.length).toFixed(1) : '0.0';
+
+                document.getElementById('kpiSatpamVal').textContent = totalSatpam.toLocaleString();
+                document.getElementById('kpiSatpamTarget').textContent = `Cakupan ${permitted.length} Cabang (${avgPct}%)`;
+                document.getElementById('kpiTrainingVal').textContent = totalTraining.toLocaleString();
+                document.getElementById('kpiTrainingTarget').textContent = `Cakupan ${permitted.length} Cabang (${avgPct}%)`;
+                document.getElementById('kpiBranchVal').textContent = String(permitted.length);
+                document.getElementById('kpiBranchSub').textContent = 'Akses Terbatas Aktif';
+                filteredBranches = [...permitted];
+            } else {
+                const b = permitted.find(x => x.name === branch);
+                if (b) {
+                    document.getElementById('kpiSatpamVal').textContent = b.satpam.toLocaleString();
+                    document.getElementById('kpiSatpamTarget').textContent = `Branch Target Share (${b.pct}%)`;
+                    document.getElementById('kpiTrainingVal').textContent = b.training.toLocaleString();
+                    document.getElementById('kpiTrainingTarget').textContent = `Branch Target Share (${b.pct}%)`;
+                    document.getElementById('kpiBranchVal').textContent = '1';
+                    document.getElementById('kpiBranchSub').textContent = `Selected: ${b.name}`;
+                    filteredBranches = [b];
+                }
+            }
+
+            currentPage = 1;
+            renderTable();
+            initPeriodicChart(cfg, category);
+        }
+
+        // 7. Export CSV Action (Checks Permission)
+        function exportCSV() {
+            if (!currentUser || !currentUser.canExport) {
+                showToast('Anda tidak memiliki izin untuk mengunduh data.');
+                return;
+            }
+            const headers = ['No', 'Cabang', 'Target Peserta', 'Realisasi Satpam', 'Realisasi Training', 'Total Capaian (%)', 'Status', 'Peringkat'];
+            const rows = filteredBranches.map((b, i) => [
+                i + 1,
+                `"${b.name}"`,
+                b.target,
+                b.satpam,
+                b.training,
+                b.pct,
+                `"${b.status}"`,
+                b.rank
+            ]);
+            const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const link = document.createElement('a');
+            link.setAttribute('href', encodeURI(csvContent));
+            link.setAttribute('download', `PKSS_Dashboard_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('Data berhasil diekspor ke CSV');
+        }
+
+        // Initialize Everything on Load (Check Existing Session)
+        window.addEventListener('DOMContentLoaded', () => {
+            try {
+                const sessionRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+                if (sessionRaw) {
+                    const session = JSON.parse(sessionRaw);
+                    const users = loadUsers();
+                    const found = users.find(u => u.username === session.username);
+                    if (found) {
+                        currentUser = found;
+                        enterDashboard();
+                        return;
+                    }
+                }
+            } catch (e) {
+                // Ignore invalid session
+            }
+            // Show login screen by default
+            document.getElementById('loginScreen').classList.remove('hidden');
+            document.getElementById('dashboardApp').classList.add('hidden');
+        });
+    </script>
+</body>
+</html>
