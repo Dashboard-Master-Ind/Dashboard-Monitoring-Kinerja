@@ -785,9 +785,10 @@
 
                     const isAdaSioValue = (val) => {
                         if (val === true || val === 1) return true;
-                        const s = String(val ?? '').trim().toLowerCase();
+                        const s = String(val ?? '').replace(/\u00A0/g, ' ').trim().toLowerCase().replace(/\s+/g, ' ');
                         if (!s) return false;
-                        return s === 'ada' || s.startsWith('ada ') || ['ya', 'yes', 'true', '1', 'aktif'].includes(s);
+                        if (s.startsWith('tidak ada') || ['tidak', 'no', 'false', '0', '-', 'belum'].includes(s)) return false;
+                        return s === 'ada' || s.startsWith('ada ') || s.startsWith('ada(') || ['ya', 'yes', 'true', '1', 'aktif'].includes(s);
                     };
 
                     branchesData = payload.branches
@@ -811,11 +812,12 @@
                             const statusTraining = String(b.statusTraining || statusSatpam || 'On Track').trim();
                             const branchName = String(b.name || '').trim();
 
-                            const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? '';
-                            const sioText = String(rawSio ?? '').trim();
-                            const sioLower = sioText.toLowerCase();
+                            const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? b.kolomL ?? '';
+                            const sioText = String(rawSio ?? '').replace(/\u00A0/g, ' ').trim();
+                            const sioLower = sioText.toLowerCase().replace(/\s+/g, ' ');
                             const isExplicitNotAda =
                                 sioLower === 'tidak ada' ||
+                                sioLower.startsWith('tidak ada') ||
                                 sioLower === 'tidak' ||
                                 sioLower === 'no' ||
                                 sioLower === 'false' ||
@@ -825,9 +827,9 @@
                             const hasExplicitSio = b.hasSioSatpam !== undefined || sioText !== '';
                             const active = isExplicitNotAda
                                 ? false
-                                : (hasExplicitSio
-                                    ? (b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : isAdaSioValue(sioText))
-                                    : false);
+                                : (sioText !== ''
+                                    ? isAdaSioValue(sioText)
+                                    : Boolean(b.hasSioSatpam));
 
                             if (hasExplicitSio) {
                                 hasSheetSioColumn = true;
@@ -853,17 +855,13 @@
                                 statusTraining,
                                 status: statusSatpam,
                                 sio: sioText,
-                                hasSioSatpam: hasExplicitSio
-                                    ? active
-                                    : false
+                                hasSioSatpam: active
                             };
                         })
                         .filter(b => b.name);
 
                     if (hasSheetSioColumn) {
                         sioRegistry = { ...sheetSioRegistry };
-                    } else {
-                        sioRegistry = {};
                     }
                 }
 
