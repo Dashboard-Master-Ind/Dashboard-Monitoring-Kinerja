@@ -804,12 +804,29 @@
 
                 if (Array.isArray(payload.branches) && payload.branches.length > 0) {
                     const sheetSioRegistry = {};
-                    const isAdaSioValue = (val) => {
+                    const parseSioBoolean = (val) => {
                         if (val === true || val === 1) return true;
-                        const s = String(val ?? '').replace(/\u00A0/g, ' ').trim().toLowerCase().replace(/\s+/g, ' ');
+                        if (val === false || val === 0) return false;
+                        const s = String(val ?? '')
+                            .replace(/\u00A0/g, ' ')
+                            .trim()
+                            .toLowerCase()
+                            .replace(/\s+/g, ' ');
                         if (!s) return false;
-                        if (s.startsWith('tidak ada') || ['tidak', 'no', 'false', '0', '-', 'belum'].includes(s)) return false;
-                        return s === 'ada' || s.startsWith('ada ') || s.startsWith('ada(') || ['ya', 'yes', 'true', '1', 'aktif'].includes(s);
+                        if (
+                            s.startsWith('tidak ada') ||
+                            s.startsWith('belum') ||
+                            ['tidak', 'no', 'false', '0', '-', 'null', 'undefined', 'nan', 'kosong'].includes(s)
+                        ) {
+                            return false;
+                        }
+                        return (
+                            s === 'ada' ||
+                            s.startsWith('ada ') ||
+                            s.startsWith('ada(') ||
+                            s.includes('sio') ||
+                            ['ya', 'yes', 'true', '1', 'aktif', 'valid', 'terbit', 'izin'].includes(s)
+                        );
                     };
 
                     branchesData = payload.branches
@@ -831,26 +848,31 @@
 
                             const statusSatpam = String(b.statusSatpam || b.status || 'On Track').trim();
                             const statusTraining = String(b.statusTraining || statusSatpam || 'On Track').trim();
-                            const branchName = String(b.name || '').trim();
+                            const branchName = String(b.name || b.cabang || b.unit || '').trim();
 
-                            const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? b.kolomL ?? b.sioNormalized ?? '';
+                            const rawSio =
+                                b.sio ??
+                                b.SIO ??
+                                b.sioColL ??
+                                b.sioPelatihan ??
+                                b.sio_pelatihan ??
+                                b.kolomL ??
+                                b.sioNormalized ??
+                                b.statusSio ??
+                                '';
                             const sioText = String(rawSio ?? '').replace(/\u00A0/g, ' ').trim();
-                            const sioLower = sioText.toLowerCase().replace(/\s+/g, ' ');
-                            const isExplicitNotAda =
-                                !sioText ||
-                                sioLower === 'tidak ada' ||
-                                sioLower.startsWith('tidak ada') ||
-                                sioLower === 'tidak' ||
-                                sioLower === 'no' ||
-                                sioLower === 'false' ||
-                                sioLower === '0' ||
-                                sioLower === '-' ||
-                                sioLower === 'belum';
-                            const active = isExplicitNotAda
-                                ? false
-                                : (sioText !== ''
-                                    ? isAdaSioValue(sioText)
-                                    : Boolean(b.hasSioSatpam));
+                            const hasExplicitFlag =
+                                typeof b.hasSioSatpam === 'boolean' ||
+                                typeof b.hasSio === 'boolean';
+                            const flagValue = typeof b.hasSioSatpam === 'boolean'
+                                ? b.hasSioSatpam
+                                : (typeof b.hasSio === 'boolean' ? b.hasSio : false);
+
+                            // Jika ada teks SIO (misal "Ada", "Tidak ada", nomor SIO), prioritaskan parsing teksnya;
+                            // jika teks kosong, gunakan flag boolean eksplisit dari backend bila tersedia.
+                            const active = sioText
+                                ? parseSioBoolean(sioText)
+                                : (hasExplicitFlag ? flagValue : false);
 
                             sheetSioRegistry[branchName] = {
                                 hasSio: active,
@@ -912,11 +934,23 @@
                 if (typeof b.hasSioSatpam === 'boolean') {
                     return b.hasSioSatpam;
                 }
-                const rawSio = String(b.sio ?? sioRegistry[b.name]?.validUntil ?? '').trim().toLowerCase();
-                if (rawSio) {
-                    return rawSio === 'ada' || rawSio.startsWith('ada ') || ['ya', 'yes', 'true', '1', 'aktif'].includes(rawSio);
+                const reg = sioRegistry[b.name];
+                if (reg && typeof reg.hasSio === 'boolean') {
+                    return reg.hasSio;
                 }
-                return false;
+                const rawSio = String(b.sio ?? reg?.validUntil ?? '')
+                    .replace(/\u00A0/g, ' ')
+                    .trim()
+                    .toLowerCase();
+                if (!rawSio || rawSio.startsWith('tidak ada') || rawSio.startsWith('belum') || rawSio === '-') return false;
+                return (
+                    rawSio === 'ada' ||
+                    rawSio.startsWith('ada ') ||
+                    rawSio.startsWith('ada(') ||
+                    rawSio.startsWith('ada-') ||
+                    rawSio.includes('sio') ||
+                    ['ya', 'yes', 'true', '1', 'aktif', 'valid', 'terbit', 'izin'].includes(rawSio)
+                );
             });
         }
 
