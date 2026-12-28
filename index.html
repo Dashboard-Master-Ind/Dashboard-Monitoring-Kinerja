@@ -762,7 +762,10 @@
             if (!currentUser || currentUser.role === 'MASTER_ADMIN' || currentUser.branches === 'ALL') {
                 return [...branchesData];
             }
-            return branchesData.filter(b => Array.isArray(currentUser.branches) && currentUser.branches.includes(b.name));
+            const allowedNames = Array.isArray(currentUser.branches)
+                ? currentUser.branches.map(name => String(name || '').trim().toLowerCase())
+                : [];
+            return branchesData.filter(b => allowedNames.includes(String(b.name || '').trim().toLowerCase()));
         }
 
         function enterDashboard() {
@@ -1105,6 +1108,8 @@
             const searchVal = (document.getElementById('sioSearchInput')?.value || '').trim().toLowerCase();
             if (!container) return;
 
+            const isLimitedUser = Boolean(currentUser && currentUser.role !== 'MASTER_ADMIN');
+            const permitted = getPermittedBranches();
             const allSio = getSioBranchesForUser();
             const filtered = searchVal
                 ? allSio.filter(b => {
@@ -1116,10 +1121,42 @@
                 : allSio;
 
             if (summary) {
-                summary.textContent = `Menampilkan ${filtered.length} dari ${allSio.length} cabang ber-SIO Pendidikan Satpam (sesuai hak akses Anda).`;
+                if (isLimitedUser) {
+                    const scopeLabel = currentUser.branches === 'ALL'
+                        ? 'semua cabang'
+                        : (permitted.length ? permitted.map(b => b.name).join(', ') : 'cabang terdaftar');
+                    summary.textContent = `Menampilkan ${filtered.length} dari ${allSio.length} cabang ber-SIO dalam hak akses Anda (${scopeLabel}).`;
+                } else {
+                    summary.textContent = `Menampilkan ${filtered.length} dari ${allSio.length} cabang ber-SIO Pendidikan Satpam (sesuai hak akses Anda).`;
+                }
             }
 
             if (!filtered.length) {
+                if (isLimitedUser) {
+                    const permittedNames = permitted.map(b => b.name).join(', ');
+                    const titleText = searchVal
+                        ? 'Tidak ada cabang ber-SIO yang cocok dengan pencarian.'
+                        : (permitted.length
+                            ? 'Cabang dalam hak akses Anda belum memiliki SIO Pelatihan.'
+                            : 'Tidak ada cabang ber-SIO dalam hak akses akun Anda.');
+                    const detailText = searchVal
+                        ? 'Coba ubah kata kunci pencarian atau klik "Tampilkan Semua Cabang".'
+                        : (permitted.length
+                            ? `Hak akses aktif: ${permittedNames}. Hubungi Master Admin jika memerlukan pembaruan status SIO.`
+                            : 'Hubungi Master Admin untuk memeriksa pengaturan cabang pada akun Anda.');
+
+                    container.innerHTML = `
+                        <div class="col-span-full text-left text-xs text-slate-300 p-5 border border-slate-700 bg-[#0f172a]/90 rounded-xl space-y-2">
+                            <div class="flex items-center gap-2 font-semibold text-amber-300">
+                                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                                <span>${titleText}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 leading-relaxed">${detailText}</p>
+                        </div>
+                    `;
+                    return;
+                }
+
                 const st = window.lastSyncStatus || {};
                 const diagText = st.ok === false
                     ? `Gagal sync Google Sheets: ${st.error || 'koneksi/timeout'}`
