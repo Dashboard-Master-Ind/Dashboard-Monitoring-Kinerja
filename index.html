@@ -810,12 +810,12 @@
                                 hasSheetSioColumn = true;
                                 const sioText = String(rawSio).trim();
                                 const lowerSio = sioText.toLowerCase();
-                                const isInactive = ['tidak', 'tidak ada', 'no', 'false', '0', '-', 'belum', 'nonaktif', 'expired', 'mati'].includes(lowerSio);
-                                const active = b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : (Boolean(sioText) && !isInactive);
+                                const isAdaStatus = ['ada', 'ya', 'yes', 'true', '1', 'aktif'].includes(lowerSio);
+                                const active = b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : isAdaStatus;
                                 sheetSioRegistry[branchName] = {
                                     hasSio: active,
-                                    noSio: active ? (String(b.sioNo || sioText || 'SIO-SATPAM').trim()) : '',
-                                    validUntil: sioText || 'Aktif'
+                                    noSio: active ? (String(b.sioNo || 'SIO-SATPAM').trim()) : '',
+                                    validUntil: sioText || 'Ada'
                                 };
                             }
 
@@ -833,77 +833,53 @@
                                 statusSatpam,
                                 statusTraining,
                                 status: statusSatpam,
-                                sio: String(rawSio || '').trim(),
-                                hasSioSatpam: sheetSioRegistry[branchName]?.hasSio ?? Boolean(b.hasSioSatpam)
+                                sio: sioText,
+                                hasSioSatpam: hasExplicitSio
+                                    ? (b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : ['ada', 'ya', 'yes', 'true', '1', 'aktif'].includes(String(rawSio).trim().toLowerCase()))
+                                    : Boolean(DEFAULT_SIO_SATPAM_BRANCHES[branchName]?.hasSio)
                             };
                         })
                         .filter(b => b.name);
 
                     if (hasSheetSioColumn) {
-                        sioRegistry = sheetSioRegistry;
+                        sioRegistry = { ...DEFAULT_SIO_SATPAM_BRANCHES, ...sheetSioRegistry };
                     }
                 }
+
                 if (Array.isArray(payload.proportions)) {
                     proportionsData = payload.proportions;
                 }
-                if (Array.isArray(payload.sioPelatihan) && payload.sioPelatihan.length > 0) {
-                    const updatedSio = { ...sioRegistry };
-                    payload.sioPelatihan.forEach(item => {
-                        const bName = String(item.branch || item.name || '').trim();
-                        if (!bName) return;
-                        const active = item.hasSio === true || String(item.status || '').toLowerCase().includes('aktif') || String(item.hasSio || '').toLowerCase() === 'true';
-                        updatedSio[bName] = {
-                            hasSio: active,
-                            noSio: String(item.noSio || item.nomor || 'SIO-SATPAM').trim(),
-                            validUntil: String(item.validUntil || item.berlaku || '-').trim()
-                        };
-                    });
-                    sioRegistry = updatedSio;
-                }
+
                 if (Array.isArray(payload.users)) {
-                    remoteUsers = payload.users.filter(u => u && u.username && u.username.toLowerCase() !== 'admin');
+                    remoteUsers = payload.users.filter(u => u && u.username && String(u.username).toLowerCase() !== 'admin');
                 }
 
-                populateBranchDropdown();
                 updateSioBadge();
-                renderTopBottom5();
-                applyFilters();
-                document.getElementById('lastUpdatedLabel').textContent = 'Sheets Sync: ' + new Date().toLocaleTimeString('id-ID');
+                document.getElementById('lastUpdatedLabel').textContent = `Updated: ${new Date().toLocaleTimeString('id-ID')}`;
+                if (currentUser) {
+                    populateBranchDropdown();
+                    applyFilters();
+                }
                 if (showFeedback) showToast('Data berhasil disinkronkan dari Google Sheets');
                 return true;
             } catch (err) {
-                console.warn('Sheets sync error:', err);
-                if (showFeedback) showToast('Gagal sync Sheets: ' + (err.message || err));
-                populateBranchDropdown();
-                updateSioBadge();
-                renderTopBottom5();
-                applyFilters();
+                console.warn('Google Sheets sync failed:', err);
+                if (showFeedback) showToast(`Gagal sync Google Sheets: ${err.message}`);
                 return false;
-            }
-        }
-
-        async function pushUserToGoogleSheets(action, user) {
-            const url = getSheetWebAppUrl();
-            if (!url) return;
-            try {
-                await fetch(url, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action, user })
-                });
-            } catch (err) {
-                console.warn('Push user to Sheets error:', err);
             }
         }
 
         function getSioBranchesForUser() {
             const permitted = getPermittedBranches();
             return permitted.filter(b => {
+                const rawSio = String(b.sio ?? sioRegistry[b.name]?.validUntil ?? '').trim().toLowerCase();
+                if (rawSio) {
+                    return ['ada', 'ya', 'yes', 'true', '1', 'aktif'].includes(rawSio);
+                }
                 if (Object.prototype.hasOwnProperty.call(sioRegistry, b.name)) {
                     return Boolean(sioRegistry[b.name]?.hasSio);
                 }
-                return Boolean(b.hasSioSatpam);
+                return false;
             });
         }
 
