@@ -854,11 +854,13 @@
                                 b.sio ??
                                 b.SIO ??
                                 b.sioColL ??
+                                b.sio_col_l ??
                                 b.sioPelatihan ??
                                 b.sio_pelatihan ??
                                 b.kolomL ??
                                 b.sioNormalized ??
                                 b.statusSio ??
+                                b.izinSio ??
                                 '';
                             const sioText = String(rawSio ?? '').replace(/\u00A0/g, ' ').trim();
                             const hasExplicitFlag =
@@ -901,6 +903,12 @@
                         .filter(b => b.name);
 
                     sioRegistry = { ...sheetSioRegistry };
+                    window.lastSyncStatus = {
+                        ok: true,
+                        totalBranches: branchesData.length,
+                        sioCount: branchesData.filter(b => b.hasSioSatpam).length,
+                        sample: branchesData[0] || null
+                    };
                 }
 
                 if (Array.isArray(payload.proportions)) {
@@ -921,6 +929,7 @@
                 return true;
             } catch (err) {
                 console.warn('Google Sheets sync failed:', err);
+                window.lastSyncStatus = { ok: false, error: err.message };
                 if (showFeedback) showToast(`Gagal sync Google Sheets: ${err.message}`);
                 return false;
             } finally {
@@ -931,6 +940,23 @@
         function getSioBranchesForUser() {
             const permitted = getPermittedBranches();
             return permitted.filter(b => {
+                const rawSio = String(b.sio ?? sioRegistry[b.name]?.validUntil ?? '')
+                    .replace(/\u00A0/g, ' ')
+                    .trim()
+                    .toLowerCase();
+
+                if (rawSio) {
+                    if (rawSio.startsWith('tidak ada') || rawSio.startsWith('belum') || rawSio === '-') return false;
+                    return (
+                        rawSio === 'ada' ||
+                        rawSio.startsWith('ada ') ||
+                        rawSio.startsWith('ada(') ||
+                        rawSio.startsWith('ada-') ||
+                        rawSio.includes('sio') ||
+                        ['ya', 'yes', 'true', '1', 'aktif', 'valid', 'terbit', 'izin'].includes(rawSio)
+                    );
+                }
+
                 if (typeof b.hasSioSatpam === 'boolean') {
                     return b.hasSioSatpam;
                 }
@@ -938,19 +964,7 @@
                 if (reg && typeof reg.hasSio === 'boolean') {
                     return reg.hasSio;
                 }
-                const rawSio = String(b.sio ?? reg?.validUntil ?? '')
-                    .replace(/\u00A0/g, ' ')
-                    .trim()
-                    .toLowerCase();
-                if (!rawSio || rawSio.startsWith('tidak ada') || rawSio.startsWith('belum') || rawSio === '-') return false;
-                return (
-                    rawSio === 'ada' ||
-                    rawSio.startsWith('ada ') ||
-                    rawSio.startsWith('ada(') ||
-                    rawSio.startsWith('ada-') ||
-                    rawSio.includes('sio') ||
-                    ['ya', 'yes', 'true', '1', 'aktif', 'valid', 'terbit', 'izin'].includes(rawSio)
-                );
+                return false;
             });
         }
 
