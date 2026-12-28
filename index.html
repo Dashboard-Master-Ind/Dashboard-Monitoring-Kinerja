@@ -906,6 +906,7 @@
                     const sioMatches = branchesData.filter(b => b.hasSioSatpam);
                     window.lastSyncStatus = {
                         ok: true,
+                        sourceUrl: url,
                         totalBranches: branchesData.length,
                         sioCount: sioMatches.length,
                         sioNames: sioMatches.map(b => b.name),
