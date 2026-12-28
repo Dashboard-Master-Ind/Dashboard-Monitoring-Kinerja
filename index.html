@@ -813,17 +813,28 @@
 
                             const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? '';
                             const sioText = String(rawSio ?? '').trim();
+                            const sioLower = sioText.toLowerCase();
+                            const isExplicitNotAda =
+                                sioLower === 'tidak ada' ||
+                                sioLower === 'tidak' ||
+                                sioLower === 'no' ||
+                                sioLower === 'false' ||
+                                sioLower === '0' ||
+                                sioLower === '-' ||
+                                sioLower === 'belum';
                             const hasExplicitSio = b.hasSioSatpam !== undefined || sioText !== '';
-                            const active = hasExplicitSio
-                                ? (b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : isAdaSioValue(sioText))
-                                : false;
+                            const active = isExplicitNotAda
+                                ? false
+                                : (hasExplicitSio
+                                    ? (b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : isAdaSioValue(sioText))
+                                    : false);
 
                             if (hasExplicitSio) {
                                 hasSheetSioColumn = true;
                                 sheetSioRegistry[branchName] = {
                                     hasSio: active,
                                     noSio: active ? String(b.sioNo || 'SIO-SATPAM').trim() : '',
-                                    validUntil: sioText || (active ? 'Ada' : '')
+                                    validUntil: sioText || (active ? 'Ada' : 'Tidak ada')
                                 };
                             }
 
@@ -844,13 +855,15 @@
                                 sio: sioText,
                                 hasSioSatpam: hasExplicitSio
                                     ? active
-                                    : Boolean(DEFAULT_SIO_SATPAM_BRANCHES[branchName]?.hasSio)
+                                    : false
                             };
                         })
                         .filter(b => b.name);
 
                     if (hasSheetSioColumn) {
                         sioRegistry = { ...sheetSioRegistry };
+                    } else {
+                        sioRegistry = {};
                     }
                 }
 
