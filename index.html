@@ -783,6 +783,13 @@
                     const sheetSioRegistry = {};
                     let hasSheetSioColumn = false;
 
+                    const isAdaSioValue = (val) => {
+                        if (val === true || val === 1) return true;
+                        const s = String(val ?? '').trim().toLowerCase();
+                        if (!s) return false;
+                        return s === 'ada' || s.startsWith('ada ') || ['ya', 'yes', 'true', '1', 'aktif'].includes(s);
+                    };
+
                     branchesData = payload.branches
                         .map((b, idx) => {
                             const targetSatpam = Number(b.targetSatpam) || 0;
@@ -805,17 +812,18 @@
                             const branchName = String(b.name || '').trim();
 
                             const rawSio = b.sio ?? b.SIO ?? b.sioPelatihan ?? '';
-                            const hasExplicitSio = b.hasSioSatpam !== undefined || String(rawSio).trim() !== '';
+                            const sioText = String(rawSio ?? '').trim();
+                            const hasExplicitSio = b.hasSioSatpam !== undefined || sioText !== '';
+                            const active = hasExplicitSio
+                                ? (b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : isAdaSioValue(sioText))
+                                : false;
+
                             if (hasExplicitSio) {
                                 hasSheetSioColumn = true;
-                                const sioText = String(rawSio).trim();
-                                const lowerSio = sioText.toLowerCase();
-                                const isAdaStatus = ['ada', 'ya', 'yes', 'true', '1', 'aktif'].includes(lowerSio);
-                                const active = b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : isAdaStatus;
                                 sheetSioRegistry[branchName] = {
                                     hasSio: active,
-                                    noSio: active ? (String(b.sioNo || 'SIO-SATPAM').trim()) : '',
-                                    validUntil: sioText || 'Ada'
+                                    noSio: active ? String(b.sioNo || 'SIO-SATPAM').trim() : '',
+                                    validUntil: sioText || (active ? 'Ada' : '')
                                 };
                             }
 
@@ -835,14 +843,14 @@
                                 status: statusSatpam,
                                 sio: sioText,
                                 hasSioSatpam: hasExplicitSio
-                                    ? (b.hasSioSatpam !== undefined ? Boolean(b.hasSioSatpam) : ['ada', 'ya', 'yes', 'true', '1', 'aktif'].includes(String(rawSio).trim().toLowerCase()))
+                                    ? active
                                     : Boolean(DEFAULT_SIO_SATPAM_BRANCHES[branchName]?.hasSio)
                             };
                         })
                         .filter(b => b.name);
 
                     if (hasSheetSioColumn) {
-                        sioRegistry = { ...DEFAULT_SIO_SATPAM_BRANCHES, ...sheetSioRegistry };
+                        sioRegistry = { ...sheetSioRegistry };
                     }
                 }
 
@@ -872,12 +880,12 @@
         function getSioBranchesForUser() {
             const permitted = getPermittedBranches();
             return permitted.filter(b => {
+                if (typeof b.hasSioSatpam === 'boolean') {
+                    return b.hasSioSatpam;
+                }
                 const rawSio = String(b.sio ?? sioRegistry[b.name]?.validUntil ?? '').trim().toLowerCase();
                 if (rawSio) {
-                    return ['ada', 'ya', 'yes', 'true', '1', 'aktif'].includes(rawSio);
-                }
-                if (Object.prototype.hasOwnProperty.call(sioRegistry, b.name)) {
-                    return Boolean(sioRegistry[b.name]?.hasSio);
+                    return rawSio === 'ada' || rawSio.startsWith('ada ') || ['ya', 'yes', 'true', '1', 'aktif'].includes(rawSio);
                 }
                 return false;
             });
